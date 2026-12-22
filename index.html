@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>奇幻王國 Deck-Building 原型測試 (v0.1)</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<div class="topbar">
+  <div>
+    <h1>奇幻王國 Deck-Building 原型 (v0.1)</h1>
+    <div class="subinfo">
+      回合：<span id="ui-turn">1</span> ｜ 世界牌庫剩餘：<span id="ui-world-left">18</span> 張（<span id="ui-world-stage">Stage 1</span>）
+    </div>
+  </div>
+  <div class="stats">
+    <div class="stat">🏰 城堡 HP：<span id="ui-hp">30</span> / 30</div>
+    <div class="stat c-pop">👥 人口：<span id="ui-pop">200</span>（建築格 <span id="ui-slots">0/2</span>）</div>
+    <div class="stat c-gold">🪙 金幣：<span id="ui-gold">0</span></div>
+    <div class="stat c-food">🌾 糧食：<span id="ui-food">0</span></div>
+    <div class="stat c-str">⚔️ 武力：<span id="ui-str">0</span></div>
+    <button class="end-turn" id="btn-end-turn" onclick="endPlayerTurn()">結束回合 ➔ 世界回合</button>
+    <button class="secondary" onclick="initGame()">重新開始</button>
+  </div>
+</div>
+
+<div class="layout">
+  <div class="main-col">
+    <!-- 敵人區 -->
+    <div class="panel">
+      <h2>場上敵人（每回合世界階段先攻擊嘲諷建築，無嘲諷則打城堡）</h2>
+      <div class="row" id="ui-enemies"></div>
+    </div>
+
+    <!-- 建築區 -->
+    <div class="panel">
+      <h2>王國建築區</h2>
+      <div class="row" id="ui-buildings"></div>
+    </div>
+
+    <!-- 手牌區 -->
+    <div class="panel">
+      <h2>手牌區（牌庫：<span id="ui-deck-count">0</span> ｜ 棄牌堆：<span id="ui-discard-count">0</span> ｜ 摧毀：<span id="ui-trash-count">0</span>）</h2>
+      <div class="row" id="ui-hand"></div>
+    </div>
+
+    <!-- 市場區 -->
+    <div class="panel">
+      <h2>市場區（動態市場剩餘牌庫：<span id="ui-market-left">0</span> 張）</h2>
+      <div class="section-label">固定市場</div>
+      <div class="row" id="ui-fixed-market" style="margin-bottom:10px;"></div>
+      <div class="section-label">動態市場列（5 格）</div>
+      <div class="row" id="ui-dynamic-market"></div>
+    </div>
+  </div>
+
+  <!-- 戰鬥紀錄 -->
+  <div class="panel">
+    <h2>系統紀錄</h2>
+    <div class="log-box" id="ui-log"></div>
+  </div>
+</div>
+
+<!-- 互動選擇視窗 (Merlin Trash / 人口下降拆建築 / 火球術選目標 / 勝負結算) -->
+<div class="modal-backdrop" id="ui-modal-bg">
+  <div class="modal">
+    <h2 id="ui-modal-title">選擇</h2>
+    <p id="ui-modal-desc" class="modal-desc"></p>
+    <div class="row" id="ui-modal-options" style="margin-bottom:12px;"></div>
+    <div id="ui-modal-actions"></div>
+  </div>
+</div>
+
+<script src="js/data.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
