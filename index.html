@@ -128,11 +128,11 @@
       <div class="hand-strip" id="ui-hand"></div>
     </div>
     <div class="pile-panel" aria-label="牌堆統計">
-      <div class="pile-chip" title="牌庫剩餘">
+      <button class="pile-chip pile-btn" onclick="openDeckViewer()" title="點擊查看牌庫內容">
         <span class="pile-icon" aria-hidden="true">🂠</span>
         <span class="pile-label">牌庫</span>
         <span class="pile-count" id="ui-deck-count">0</span>
-      </div>
+      </button>
       <button class="pile-chip pile-btn" onclick="openDiscardViewer()" title="點擊查看棄牌堆">
         <span class="pile-icon" aria-hidden="true">♻️</span>
         <span class="pile-label">棄牌</span>

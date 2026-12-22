@@ -325,7 +325,12 @@ function confirmEndTurn() {
   endPlayerTurn();
 }
 
-// ================= 棄牌堆 / 摧毀區唯讀檢視 =================
+// ================= 牌庫 / 棄牌堆 / 摧毀區唯讀檢視 =================
+function openDeckViewer() {
+  const sorted = [...game.deck].sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
+  openPileViewer('牌庫內容', sorted, '目前牌庫是空的。', '唯讀檢視（依卡名排序，不顯示抽牌順序）');
+}
+
 function openDiscardViewer() {
   openPileViewer('棄牌堆內容', game.discard, '目前棄牌堆是空的。');
 }
@@ -334,7 +339,7 @@ function openTrashViewer() {
   openPileViewer('已摧毀的卡牌', game.trash, '目前尚未摧毀任何卡牌。');
 }
 
-function openPileViewer(title, list, emptyMsg) {
+function openPileViewer(title, list, emptyMsg, subtitle = '唯讀檢視') {
   const actionsEl = document.getElementById('ui-modal-actions');
   actionsEl.dataset.dismissible = 'true';
 
@@ -353,7 +358,7 @@ function openPileViewer(title, list, emptyMsg) {
       `;
     }).join('');
 
-  openModal(`${title}（${list.length} 張）`, '唯讀檢視', html, `<button class="secondary" onclick="closeModal()">關閉</button>`);
+  openModal(`${title}（${list.length} 張）`, subtitle, html, `<button class="secondary" onclick="closeModal()">關閉</button>`);
 }
 
 // ================= 選牌 / 打出 / 選目標 =================
@@ -632,7 +637,19 @@ function onMarketCardClick(source, index, event) {
   render();
 }
 
+function onMarketCostClick(source, index, event) {
+  const def = source === 'fixed' ? CARD_DEFS[game.fixedMarket[index]] : game.dynamicRow[index];
+  if (!def || game.gameOver) return;
+  const canAfford = game.gold >= def.costGold && game.food >= def.costFood;
+  if (!canAfford) return;
+  event.stopPropagation();
+  onBuyMarketCard(source, index, event);
+}
+
 function onBuyMarketCard(source, index, event) {
+  cancelHoverPreview();
+  uiState.hoverSuppressedUntil = Date.now() + 900;
+  hideCardPreview();
   if (event) event.stopPropagation();
   const selector = `[data-market-key="${source}-${index}"]`;
   const el = document.querySelector(selector);
@@ -1030,7 +1047,10 @@ function renderMarketCard(c, source, index) {
           <span class="type-icon" title="${meta.label}">${meta.icon}</span>
           <span class="market-title">${escapeHtml(c.name)}</span>
         </div>
-        <div class="market-cost-badges">${formatCostBadges(c)}</div>
+        <div class="market-cost-badges ${canAfford ? 'can-buy' : ''}"
+             ${canAfford ? `role="button" tabindex="0" title="點擊直接購買" onclick="onMarketCostClick('${source}', ${index}, event)"` : ''}>
+          ${formatCostBadges(c)}
+        </div>
       </div>
       <div class="market-desc">${escapeHtml(c.desc)}</div>
       ${(!canAfford && shortage) ? `<div class="market-shortage">${shortage}</div>` : ''}

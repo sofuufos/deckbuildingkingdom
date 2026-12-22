@@ -730,6 +730,29 @@ body.target-mode .enemy-card.targetable {
   flex: 0 0 auto;
 }
 
+.market-cost-badges.can-buy {
+  cursor: pointer;
+  border-radius: 99px;
+  padding: 2px;
+  margin: -2px;
+  transition: transform 120ms ease, filter 120ms ease, background 120ms ease;
+}
+
+.market-cost-badges.can-buy .cost-pill {
+  padding: 2px 8px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+.market-cost-badges.can-buy:hover {
+  transform: scale(1.06);
+  filter: brightness(1.18);
+  background: rgba(142, 208, 129, 0.18);
+}
+
+.market-cost-badges.can-buy:active {
+  transform: scale(0.95);
+}
+
 .cost-pill {
   font-size: 0.74em;
   font-weight: 800;
