@@ -25,7 +25,9 @@ let uiState = {
   hoverTimer: null,
   hoverSuppressedUntil: 0,
   pressTimer: null,
-  longPressFired: false
+  longPressFired: false,
+  dragJustFinished: false,
+  activeDrag: null
 };
 
 // ================= HTML 跳脫與輔助 =================
@@ -356,6 +358,10 @@ function openPileViewer(title, list, emptyMsg) {
 
 // ================= 選牌 / 打出 / 選目標 =================
 function onHandCardClick(uid, event) {
+  if (uiState.dragJustFinished) {
+    uiState.dragJustFinished = false;
+    return;
+  }
   cancelHoverPreview();
   uiState.hoverSuppressedUntil = Date.now() + 900;
   hideCardPreview();
@@ -405,6 +411,175 @@ function onPlaySelectedCard(uid, event) {
 
   uiState.selectedHandUid = null;
   playHandCard(uid);
+}
+
+// ================= 向上拖曳出牌（滑鼠與觸控共用） =================
+function getOrCreateDragHint() {
+  let hint = document.getElementById('ui-drag-hint');
+  if (!hint) {
+    const fxLayer = document.getElementById('ui-fx-layer');
+    if (!fxLayer) return null;
+    hint = document.createElement('div');
+    hint.id = 'ui-drag-hint';
+    hint.className = 'drag-play-hint';
+    fxLayer.appendChild(hint);
+  }
+  return hint;
+}
+
+function getDragThreshold() {
+  return window.innerHeight <= 500 ? -50 : -75;
+}
+
+function onHandCardPointerDown(uid, event) {
+  if (game.gameOver) return;
+  if (event.pointerType === 'mouse' && event.button !== 0) return;
+  if (event.target.closest('button')) return;
+  const card = game.hand.find(c => c.uid === uid);
+  if (!card) return;
+  const el = event.currentTarget;
+  if (!el) return;
+
+  const slotFull = card.type === 'building' && game.buildings.length >= getMaxSlots();
+  const drag = {
+    uid,
+    card,
+    el,
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    dx: 0,
+    dy: 0,
+    started: false,
+    slotFull,
+    ghost: null,
+    hint: null
+  };
+
+  uiState.activeDrag = drag;
+
+  const onMove = (ev) => {
+    if (!uiState.activeDrag || ev.pointerId !== drag.pointerId) return;
+    drag.dx = ev.clientX - drag.startX;
+    drag.dy = ev.clientY - drag.startY;
+
+    if (!drag.started) {
+      // 橫向移動優先讓位給手牌區捲動
+      if (Math.abs(drag.dx) > 12 && Math.abs(drag.dx) > Math.abs(drag.dy)) {
+        cleanupDrag(false);
+        return;
+      }
+      // 向上拖曳超過門檻即啟動拖曳出牌
+      if (drag.dy < -10 && Math.abs(drag.dy) > Math.abs(drag.dx)) {
+        drag.started = true;
+        cancelHoverPreview();
+        cancelLongPressPreview();
+        hideCardPreview();
+        uiState.hoverSuppressedUntil = Date.now() + 900;
+
+        const rect = drag.el.getBoundingClientRect();
+        const ghost = drag.el.cloneNode(true);
+        // 移除複製節點上的內嵌按鈕與事件屬性
+        ghost.querySelectorAll('.hand-card-play').forEach(b => b.remove());
+        ghost.classList.remove('selected');
+        ghost.classList.add('drag-ghost-card');
+        ghost.removeAttribute('onmouseenter');
+        ghost.removeAttribute('onmouseleave');
+        ghost.removeAttribute('ontouchstart');
+        ghost.removeAttribute('ontouchend');
+        ghost.removeAttribute('ontouchmove');
+        ghost.removeAttribute('onclick');
+        ghost.removeAttribute('onpointerdown');
+        ghost.style.left = `${rect.left}px`;
+        ghost.style.top = `${rect.top}px`;
+        ghost.style.width = `${rect.width}px`;
+        ghost.style.height = `${rect.height}px`;
+        const fxLayer = document.getElementById('ui-fx-layer');
+        if (fxLayer) fxLayer.appendChild(ghost);
+        drag.ghost = ghost;
+        drag.el.classList.add('drag-source');
+
+        const hint = getOrCreateDragHint();
+        if (hint) {
+          hint.textContent = drag.slotFull ? '建築格已滿，無法建造' : '↑ 繼續向上拖曳出牌';
+          hint.className = `drag-play-hint visible${drag.slotFull ? ' blocked' : ''}`;
+          drag.hint = hint;
+        }
+      } else {
+        return;
+      }
+    }
+
+    ev.preventDefault();
+    const rot = Math.max(-8, Math.min(8, drag.dx * 0.04));
+    if (drag.ghost) {
+      drag.ghost.style.transform = `translate(${drag.dx * 0.55}px, ${drag.dy}px) scale(1.1) rotate(${rot}deg)`;
+    }
+
+    const ready = drag.dy <= getDragThreshold();
+    if (drag.ghost) {
+      drag.ghost.classList.toggle('drag-ready', ready && !drag.slotFull);
+      drag.ghost.classList.toggle('drag-blocked', ready && drag.slotFull);
+    }
+    if (drag.hint) {
+      if (drag.slotFull) {
+        drag.hint.textContent = '建築格已滿，無法建造';
+        drag.hint.className = 'drag-play-hint visible blocked';
+      } else if (ready) {
+        drag.hint.textContent = drag.card.type === 'building'
+          ? '放開立即建造！'
+          : (drag.card.id === 'fireball' && game.enemies.length > 1 ? '放開選擇攻擊目標！' : '放開立即打出！');
+        drag.hint.className = 'drag-play-hint visible ready';
+      } else {
+        drag.hint.textContent = '↑ 繼續向上拖曳出牌';
+        drag.hint.className = 'drag-play-hint visible';
+      }
+    }
+  };
+
+  const cleanupDrag = (completed) => {
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onCancel);
+
+    const wasStarted = drag.started;
+    const shouldPlay = completed && wasStarted && drag.dy <= getDragThreshold();
+
+    if (drag.el) drag.el.classList.remove('drag-source');
+    if (drag.ghost) drag.ghost.remove();
+    if (drag.hint) drag.hint.className = 'drag-play-hint';
+
+    uiState.activeDrag = null;
+
+    if (wasStarted) {
+      uiState.dragJustFinished = true;
+      setTimeout(() => { uiState.dragJustFinished = false; }, 120);
+    }
+
+    if (shouldPlay) {
+      if (drag.slotFull) {
+        const latestEl = document.getElementById('ui-latest-event');
+        if (latestEl) latestEl.textContent = '建築格已滿，無法建造！';
+      } else {
+        onPlaySelectedCard(drag.uid);
+      }
+    }
+  };
+
+  const onUp = (ev) => {
+    if (!uiState.activeDrag || ev.pointerId !== drag.pointerId) return;
+    drag.dy = ev.clientY - drag.startY;
+    cleanupDrag(true);
+  };
+
+  const onCancel = (ev) => {
+    if (!uiState.activeDrag || ev.pointerId !== drag.pointerId) return;
+    cleanupDrag(false);
+  };
+
+  window.addEventListener('pointermove', onMove, { passive: false });
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onCancel);
 }
 
 function cancelTargetMode() {
@@ -798,6 +973,7 @@ function render() {
       return `
         <div class="hand-card ${meta.cls} ${isSelected ? 'selected' : ''} ${slotFull ? 'slot-full' : ''}"
              data-hand-uid="${c.uid}"
+             onpointerdown="onHandCardPointerDown(${c.uid}, event)"
              onmouseenter="startHoverPreview('hand', ${c.uid})"
              onmouseleave="cancelHoverPreview()"
              ontouchstart="startLongPressPreview('hand', ${c.uid})"
