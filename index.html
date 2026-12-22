@@ -4,82 +4,186 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>奇幻王國 Deck-Building 原型測試 (v0.1)</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='24' font-size='24'%3E%F0%9F%8F%B0%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
 
-<div class="topbar">
-  <div>
-    <h1>奇幻王國 Deck-Building 原型 (v0.1)</h1>
-    <div class="subinfo">
-      回合：<span id="ui-turn">1</span> ｜ 世界牌庫剩餘：<span id="ui-world-left">18</span> 張（<span id="ui-world-stage">Stage 1</span>）
+<div class="game-shell" id="ui-game-shell">
+  <!-- 頂部狀態列（高約 8%） -->
+  <header class="topbar">
+    <div class="topbar-group topbar-castle">
+      <div class="hp-widget" id="res-hp" title="城堡 HP">
+        <div class="hp-label">
+          <span class="hp-icon" aria-hidden="true">🏰</span>
+          <span class="hp-text"><span id="ui-hp">30</span><span class="hp-max">/30</span></span>
+        </div>
+        <div class="hp-bar-track" aria-hidden="true">
+          <div class="hp-bar-fill" id="ui-hp-bar" style="width:100%;"></div>
+        </div>
+      </div>
     </div>
-  </div>
-  <div class="stats">
-    <div class="stat">🏰 城堡 HP：<span id="ui-hp">30</span> / 30</div>
-    <div class="stat c-pop">👥 人口：<span id="ui-pop">200</span>（建築格 <span id="ui-slots">0/2</span>）</div>
-    <div class="stat c-gold">🪙 金幣：<span id="ui-gold">0</span></div>
-    <div class="stat c-food">🌾 糧食：<span id="ui-food">0</span></div>
-    <div class="stat c-str">⚔️ 武力：<span id="ui-str">0</span></div>
-    <button class="end-turn" id="btn-end-turn" onclick="endPlayerTurn()">結束回合 ➔ 世界回合</button>
-    <button class="secondary" onclick="initGame()">重新開始</button>
-    <button class="secondary" id="btn-fullscreen-landscape" onclick="enterLandscapeFullscreen()">全螢幕橫屏</button>
-  </div>
+
+    <div class="topbar-group topbar-resources" aria-label="資源">
+      <div class="stat c-gold" id="res-gold" title="金幣">
+        <span class="stat-icon" aria-hidden="true">🪙</span>
+        <span class="stat-value" id="ui-gold">0</span>
+      </div>
+      <div class="stat c-food" id="res-food" title="糧食">
+        <span class="stat-icon" aria-hidden="true">🌾</span>
+        <span class="stat-value" id="ui-food">0</span>
+      </div>
+      <div class="stat c-str" id="res-str" title="武力">
+        <span class="stat-icon" aria-hidden="true">⚔️</span>
+        <span class="stat-value" id="ui-str">0</span>
+      </div>
+      <div class="stat c-pop" id="res-pop" title="人口與建築格">
+        <span class="stat-icon" aria-hidden="true">👥</span>
+        <span class="stat-value" id="ui-pop">200</span>
+        <span class="stat-sub">(<span id="ui-slots">0/2</span>)</span>
+      </div>
+    </div>
+
+    <div class="topbar-group topbar-turn">
+      <div class="turn-chip" title="目前回合">
+        <span class="turn-label">回合</span>
+        <span class="turn-value"><span id="ui-turn">1</span>/9</span>
+      </div>
+      <div class="world-chip" title="世界牌庫剩餘">
+        <span class="world-stage" id="ui-world-stage">Stage 1</span>
+        <span class="world-left"><span id="ui-world-left">18</span> 張</span>
+      </div>
+    </div>
+
+    <div class="topbar-group topbar-actions">
+      <button class="icon-btn secondary" id="btn-toggle-log" onclick="toggleLogDrawer()" title="系統紀錄" aria-label="系統紀錄">📜</button>
+      <button class="icon-btn secondary" id="btn-restart" onclick="confirmRestart()" title="重新開始" aria-label="重新開始">↻</button>
+      <button class="icon-btn secondary" id="btn-fullscreen-landscape" onclick="enterLandscapeFullscreen()" title="全螢幕橫屏" aria-label="全螢幕橫屏">⛶</button>
+      <button class="end-turn" id="btn-end-turn" onclick="requestEndTurn()">結束回合</button>
+    </div>
+  </header>
+
+  <!-- 中央三欄（左 20% / 中 52% / 右 28%） -->
+  <main class="board">
+    <!-- 左欄：建築區 -->
+    <section class="panel col-left" aria-label="建築區">
+      <div class="panel-header">
+        <h2>🏛️ 建築區</h2>
+        <span class="badge" id="ui-slot-badge">0/2 格</span>
+      </div>
+      <div class="panel-scroll" id="ui-buildings"></div>
+    </section>
+
+    <!-- 中央：主戰場（上：敵人區 / 下：局勢事件提示） -->
+    <section class="panel col-center" id="ui-battlefield" aria-label="中央主戰場">
+      <div class="battle-enemies-wrap">
+        <div class="panel-header">
+          <h2>⚔️ 敵人區</h2>
+          <span class="panel-hint" id="ui-enemy-hint">先攻嘲諷建築，無嘲諷則攻城堡</span>
+        </div>
+        <div class="target-banner" id="ui-target-banner" hidden>
+          <span id="ui-target-text">請選擇敵人目標</span>
+          <button class="secondary btn-sm" onclick="cancelTargetMode()">取消</button>
+        </div>
+        <div class="enemy-grid" id="ui-enemies"></div>
+      </div>
+
+      <div class="battle-notice-wrap">
+        <div class="battle-notice" id="ui-battle-notice" onclick="toggleLogDrawer()" role="button" tabindex="0" title="點擊查看完整系統紀錄">
+          <div class="notice-badge">最新局勢</div>
+          <div class="notice-text" id="ui-latest-event">遊戲開始！點擊手牌查看效果，再按「打出」。</div>
+          <div class="notice-more">紀錄 ▸</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右欄：市場區 -->
+    <section class="panel col-right" aria-label="市場區">
+      <div class="panel-header">
+        <h2>🛒 市場</h2>
+        <span class="badge" id="ui-market-badge">牌庫 <span id="ui-market-left">0</span></span>
+      </div>
+      <div class="panel-scroll market-scroll">
+        <div class="market-group">
+          <div class="section-label">固定市場</div>
+          <div class="market-grid" id="ui-fixed-market"></div>
+        </div>
+        <div class="market-group">
+          <div class="section-label">動態市場（5 格）</div>
+          <div class="market-grid" id="ui-dynamic-market"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 底部手牌區（高約 24%） -->
+  <footer class="hand-dock" aria-label="手牌區">
+    <div class="hand-strip-wrap">
+      <div class="hand-strip" id="ui-hand"></div>
+    </div>
+    <div class="pile-panel" aria-label="牌堆統計">
+      <div class="pile-chip" title="牌庫剩餘">
+        <span class="pile-icon" aria-hidden="true">🂠</span>
+        <span class="pile-label">牌庫</span>
+        <span class="pile-count" id="ui-deck-count">0</span>
+      </div>
+      <button class="pile-chip pile-btn" onclick="openDiscardViewer()" title="點擊查看棄牌堆">
+        <span class="pile-icon" aria-hidden="true">♻️</span>
+        <span class="pile-label">棄牌</span>
+        <span class="pile-count" id="ui-discard-count">0</span>
+      </button>
+      <button class="pile-chip pile-btn" onclick="openTrashViewer()" title="點擊查看已摧毀卡牌">
+        <span class="pile-icon" aria-hidden="true">🔥</span>
+        <span class="pile-label">摧毀</span>
+        <span class="pile-count" id="ui-trash-count">0</span>
+      </button>
+    </div>
+  </footer>
 </div>
 
-<div class="layout">
-  <div class="main-col">
-    <!-- 敵人區 -->
-    <div class="panel">
-      <h2>場上敵人（每回合世界階段先攻擊嘲諷建築，無嘲諷則打城堡）</h2>
-      <div class="row" id="ui-enemies"></div>
-    </div>
+<!-- 飛入動畫層 -->
+<div class="fx-layer" id="ui-fx-layer" aria-hidden="true"></div>
 
-    <!-- 建築區 -->
-    <div class="panel">
-      <h2>王國建築區</h2>
-      <div class="row" id="ui-buildings"></div>
-    </div>
-
-    <!-- 手牌區 -->
-    <div class="panel">
-      <h2>手牌區（牌庫：<span id="ui-deck-count">0</span> ｜ 棄牌堆：<span id="ui-discard-count">0</span> ｜ 摧毀：<span id="ui-trash-count">0</span>）</h2>
-      <div class="row" id="ui-hand"></div>
-    </div>
-
-    <!-- 市場區 -->
-    <div class="panel">
-      <h2>市場區（動態市場剩餘牌庫：<span id="ui-market-left">0</span> 張）</h2>
-      <div class="section-label">固定市場</div>
-      <div class="row" id="ui-fixed-market" style="margin-bottom:10px;"></div>
-      <div class="section-label">動態市場列（5 格）</div>
-      <div class="row" id="ui-dynamic-market"></div>
-    </div>
+<!-- 系統紀錄抽屜（內含 #ui-log 供 engine.js/data.js 寫入） -->
+<aside class="log-drawer" id="ui-log-drawer" aria-label="系統紀錄">
+  <div class="log-drawer-header">
+    <h2>📜 系統紀錄</h2>
+    <button class="secondary btn-sm" onclick="toggleLogDrawer(false)">關閉</button>
   </div>
+  <div class="log-box" id="ui-log"></div>
+</aside>
 
-  <!-- 戰鬥紀錄 -->
-  <div class="panel">
-    <h2>系統紀錄</h2>
-    <div class="log-box" id="ui-log"></div>
-  </div>
-</div>
-
-<!-- 互動選擇視窗 (Merlin Trash / 人口下降拆建築 / 火球術選目標 / 勝負結算) -->
-<div class="modal-backdrop" id="ui-modal-bg">
-  <div class="modal">
+<!-- 互動選擇視窗 (Merlin Trash / 人口下降拆建築 / 勝負結算 / 棄牌堆檢視 / 結束回合確認) -->
+<div class="modal-backdrop" id="ui-modal-bg" onclick="onModalBackdropClick(event)">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="ui-modal-title">
     <h2 id="ui-modal-title">選擇</h2>
     <p id="ui-modal-desc" class="modal-desc"></p>
-    <div class="row" id="ui-modal-options" style="margin-bottom:12px;"></div>
-    <div id="ui-modal-actions"></div>
+    <div class="modal-options" id="ui-modal-options"></div>
+    <div class="modal-actions" id="ui-modal-actions"></div>
   </div>
+</div>
+
+<!-- 事件／時局卡中央提示浮層（停留到玩家點「知道了」） -->
+<div class="event-overlay" id="ui-event-overlay" role="dialog" aria-modal="true" aria-labelledby="ui-event-title">
+  <div class="event-card">
+    <div class="event-kicker" id="ui-event-kicker">世界事件</div>
+    <h2 id="ui-event-title">事件標題</h2>
+    <p class="event-desc" id="ui-event-desc"></p>
+    <button class="end-turn event-ack-btn" id="ui-event-ack" onclick="acknowledgeEvent()">知道了</button>
+  </div>
+</div>
+
+<!-- 卡牌大圖預覽浮層（長按 / hover 400ms） -->
+<div class="preview-overlay" id="ui-preview-overlay" onclick="hideCardPreview()" role="dialog" aria-modal="true" aria-label="卡牌預覽">
+  <div class="preview-card" id="ui-preview-card" onclick="hideCardPreview()"></div>
 </div>
 
 <!-- 手機直向提示遮罩（橫屏自動隱藏） -->
 <div class="rotate-overlay" id="ui-rotate-overlay" role="dialog" aria-modal="true" aria-labelledby="rotate-overlay-title">
   <div class="rotate-overlay-card">
     <div class="rotate-icon" aria-hidden="true">📱↻</div>
-    <h2 id="rotate-overlay-title">請將手機橫放遊玩</h2>
-    <p class="rotate-overlay-desc">本遊戲採用橫向排版設計，旋轉手機可獲得最佳卡牌與戰場視野。Android 裝置也可點擊下方按鈕嘗試進入全螢幕橫屏。</p>
+    <h2 id="rotate-overlay-title">請旋轉裝置以橫向遊玩</h2>
+    <p class="rotate-overlay-desc">本遊戲採用橫向三欄排版，將裝置轉為橫向可獲得完整戰場與手牌視野。</p>
     <div class="rotate-overlay-actions">
       <button class="end-turn" onclick="enterLandscapeFullscreen()">進入全螢幕橫屏</button>
       <button class="secondary" onclick="dismissRotateOverlay()">仍要直向遊玩</button>
