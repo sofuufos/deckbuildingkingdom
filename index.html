@@ -23,6 +23,7 @@
     <div class="stat c-str">⚔️ 武力：<span id="ui-str">0</span></div>
     <button class="end-turn" id="btn-end-turn" onclick="endPlayerTurn()">結束回合 ➔ 世界回合</button>
     <button class="secondary" onclick="initGame()">重新開始</button>
+    <button class="secondary" id="btn-fullscreen-landscape" onclick="enterLandscapeFullscreen()">全螢幕橫屏</button>
   </div>
 </div>
 
@@ -73,8 +74,47 @@
   </div>
 </div>
 
+<!-- 手機直向提示遮罩（橫屏自動隱藏） -->
+<div class="rotate-overlay" id="ui-rotate-overlay" role="dialog" aria-modal="true" aria-labelledby="rotate-overlay-title">
+  <div class="rotate-overlay-card">
+    <div class="rotate-icon" aria-hidden="true">📱↻</div>
+    <h2 id="rotate-overlay-title">請將手機橫放遊玩</h2>
+    <p class="rotate-overlay-desc">本遊戲採用橫向排版設計，旋轉手機可獲得最佳卡牌與戰場視野。Android 裝置也可點擊下方按鈕嘗試進入全螢幕橫屏。</p>
+    <div class="rotate-overlay-actions">
+      <button class="end-turn" onclick="enterLandscapeFullscreen()">進入全螢幕橫屏</button>
+      <button class="secondary" onclick="dismissRotateOverlay()">仍要直向遊玩</button>
+    </div>
+  </div>
+</div>
+
 <script src="js/data.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/ui.js"></script>
+<script>
+  async function enterLandscapeFullscreen() {
+    const el = document.documentElement;
+    try {
+      if (el.requestFullscreen && !document.fullscreenElement) {
+        await el.requestFullscreen();
+      } else if (el.webkitRequestFullscreen && !document.webkitFullscreenElement) {
+        await el.webkitRequestFullscreen();
+      }
+    } catch (e) {
+      // 部分瀏覽器（如 iOS Safari）不支援或拒絕全螢幕
+    }
+    try {
+      if (screen.orientation && screen.orientation.lock) {
+        await screen.orientation.lock('landscape');
+      }
+    } catch (e) {
+      // 部分瀏覽器（如 iOS Safari）不支援方向鎖定，交由使用者手動旋轉手機
+    }
+  }
+
+  function dismissRotateOverlay() {
+    const overlay = document.getElementById('ui-rotate-overlay');
+    if (overlay) overlay.classList.add('dismissed');
+  }
+</script>
 </body>
 </html>
