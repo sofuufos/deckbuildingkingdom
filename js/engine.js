@@ -132,7 +132,7 @@ function initGame() {
     if (logEl) logEl.innerHTML = '';
   }
   if (typeof closeModal === 'function') closeModal();
-  log('=== 遊戲開始！撐過 9 回合（世界牌庫翻空）即獲勝。起始無武力，請依市場規劃流派 ===', 'log-good');
+  log('=== 遊戲開始！翻空世界牌庫並撐過第 10 回合敵人攻擊即獲勝。起始無武力，請依市場規劃流派 ===', 'log-good');
   startPlayerTurn();
 }
 
