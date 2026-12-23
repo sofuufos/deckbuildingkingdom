@@ -236,20 +236,13 @@ function startPlayerTurn() {
   game.sanctumTriggeredThisTurn = false;
   game.pendingFamine = 0;
 
-  // 回合開始資源結算（金幣／糧食最多各保留 1 點，武力歸零）
-  game.gold = Math.min(1, game.gold) + (game.turnEffects.bonusGold || 0);
-  game.food = Math.min(1, game.food) + (game.turnEffects.bonusFood || 0);
+  // 回合開始資源結算（金幣／糧食／武力全部歸零，不跨回合保留）
+  game.gold = game.turnEffects.bonusGold || 0;
+  game.food = game.turnEffects.bonusFood || 0;
   game.str = game.turnEffects.bonusStr || 0;
 
   // 清除敵人上一回合的暫時減攻
   game.enemies.forEach(e => { e.tempAtkDebuff = 0; });
-
-  if (game.turn > 1) {
-    const carried = [];
-    if (game.gold > (game.turnEffects.bonusGold || 0)) carried.push('金幣 1');
-    if (game.food > (game.turnEffects.bonusFood || 0)) carried.push('糧食 1');
-    if (carried.length) log(`保留資源：${carried.join('、')}。`);
-  }
 
   // 一、建築結算時機：玩家出牌與購買前先結算所有已建造建築
   if (game.turnEffects.buildingsDisabled) {
@@ -428,12 +421,12 @@ function endPlayerTurn() {
   settlePendingFamine();
   if (checkGameEnd()) { render(); return; }
 
-  // 棄掉剩餘手牌；保留最多 1 金幣與 1 糧食供下回合使用
+  // 棄掉剩餘手牌；所有資源歸零不跨回合保留
   while (game.hand.length > 0) {
     game.discard.push(game.hand.pop());
   }
-  game.gold = Math.min(1, game.gold);
-  game.food = Math.min(1, game.food);
+  game.gold = 0;
+  game.food = 0;
   game.str = 0;
 
   runWorldTurn();
