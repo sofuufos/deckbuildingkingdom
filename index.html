@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='24' font-size='24'%3E%F0%9F%8F%B0%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="style.css?v=202612231418" />
+  <link rel="stylesheet" href="style.css?v=202612231456" />
 </head>
 <body>
 
@@ -19,7 +19,7 @@
   <!-- 頂部狀態列（高約 8%） -->
   <header class="topbar">
     <div class="topbar-group topbar-castle">
-      <div class="hp-widget" id="res-hp" title="城堡 HP">
+      <div class="hp-widget topbar-info-btn" id="res-hp" role="button" tabindex="0" onclick="showResourceInfo('hp')" title="點擊查看城堡 HP 說明">
         <div class="hp-label">
           <span class="hp-icon" aria-hidden="true">🏰</span>
           <span class="hp-text"><span id="ui-hp">28</span><span class="hp-max">/28</span></span>
@@ -31,19 +31,19 @@
     </div>
 
     <div class="topbar-group topbar-resources" aria-label="資源">
-      <div class="stat c-gold" id="res-gold" title="金幣">
+      <div class="stat c-gold topbar-info-btn" id="res-gold" role="button" tabindex="0" onclick="showResourceInfo('gold')" title="點擊查看金幣說明">
         <span class="stat-icon" aria-hidden="true"><svg class="icon-coin" viewBox="0 0 20 20" width="16" height="16"><circle cx="10" cy="10" r="8.5" fill="#f0cb72" stroke="#b8862d" stroke-width="1.5"/><circle cx="10" cy="10" r="5.5" fill="none" stroke="#b8862d" stroke-width="1.1"/><rect x="8.8" y="6.8" width="2.4" height="6.4" rx="0.8" fill="#9c6b19"/></svg></span>
         <span class="stat-value" id="ui-gold">0</span>
       </div>
-      <div class="stat c-food" id="res-food" title="糧食">
+      <div class="stat c-food topbar-info-btn" id="res-food" role="button" tabindex="0" onclick="showResourceInfo('food')" title="點擊查看糧食說明">
         <span class="stat-icon" aria-hidden="true">🌾</span>
         <span class="stat-value" id="ui-food">0</span>
       </div>
-      <div class="stat c-str" id="res-str" title="武力">
+      <div class="stat c-str topbar-info-btn" id="res-str" role="button" tabindex="0" onclick="showResourceInfo('str')" title="點擊查看武力說明">
         <span class="stat-icon" aria-hidden="true">⚔️</span>
         <span class="stat-value" id="ui-str">0</span>
       </div>
-      <div class="stat c-pop" id="res-pop" title="人口與建築格">
+      <div class="stat c-pop topbar-info-btn" id="res-pop" role="button" tabindex="0" onclick="showResourceInfo('pop')" title="點擊查看人口與建築格說明">
         <span class="stat-icon" aria-hidden="true">👥</span>
         <span class="stat-value" id="ui-pop">200</span>
         <span class="stat-sub">(<span id="ui-slots">0/2</span>)</span>
@@ -119,7 +119,11 @@
         <span class="badge" id="ui-slot-badge">0/2 格</span>
       </div>
       <div class="panel-scroll" id="ui-buildings"></div>
-      <div class="version-stamp" id="ui-version" title="目前版本戳記">v0.3 · 2026-12-23 14:18</div>
+      <div class="deck-tags-box" id="ui-deck-tags" role="button" tabindex="0" onclick="openTagStatsModal()" title="點擊查看所有區域的標籤分布明細">
+        <div class="deck-tags-title">🏷️ 標籤統計 <span class="deck-tags-hint">明細 ▸</span></div>
+        <div class="deck-tags-list" id="ui-deck-tags-list"></div>
+      </div>
+      <div class="version-stamp" id="ui-version" title="目前版本戳記">v0.3 · 2026-12-23 14:56</div>
     </section>
   </main>
 
@@ -201,9 +205,9 @@
   </div>
 </div>
 
-<script src="js/data.js?v=202612231418"></script>
-<script src="js/engine.js?v=202612231418"></script>
-<script src="js/ui.js?v=202612231418"></script>
+<script src="js/data.js?v=202612231456"></script>
+<script src="js/engine.js?v=202612231456"></script>
+<script src="js/ui.js?v=202612231456"></script>
 <script>
   async function enterLandscapeFullscreen() {
     const el = document.documentElement;

@@ -1117,6 +1117,150 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+// ================= 資源說明與牌組標籤統計 =================
+const RESOURCE_INFO = {
+  hp: {
+    icon: '🏰',
+    title: '城堡生命值（HP）',
+    carry: '跨回合持續保留',
+    carryColor: 'var(--food)',
+    desc: '城堡初始與上限為 28 HP。歸零即戰敗；翻空世界牌庫並撐過第 10 回合敵人攻擊即獲勝。木柵欄（建造時）、繁榮小鎮、黃金商隊、奧術聖所等可回復 HP。'
+  },
+  gold: {
+    icon: '🪙',
+    title: '金幣',
+    carry: '每回合結束最多保留 1 點',
+    carryColor: 'var(--gold)',
+    desc: '用於購買市場卡牌與刷新動態市場。回合結束時未用完的金幣最多保留 1 點到下回合，超過 1 點的部分會歸零。'
+  },
+  food: {
+    icon: '🌾',
+    title: '糧食',
+    carry: '每回合結束最多保留 1 點',
+    carryColor: 'var(--gold)',
+    desc: '用於購買市場卡牌、刷新動態市場（金幣不足時），以及在回合結束時化解「乾旱／飢荒」（扣 1 糧食，否則城堡 -2 HP）。回合結束最多保留 1 點到下回合，超過的部分歸零。'
+  },
+  str: {
+    icon: '⚔️',
+    title: '武力',
+    carry: '不跨回合保留（歸零）',
+    carryColor: 'var(--str)',
+    desc: '用於攻擊場上敵人。回合結束時未用完的武力會全部歸零，不會保留到下回合。對具備【虛體】的敵人傷害 -1（最低 1），遠程與魔法傷害無視減免。'
+  },
+  pop: {
+    icon: '👥',
+    title: '人口與建築格',
+    carry: '永久狀態（不歸零）',
+    carryColor: 'var(--pop)',
+    desc: '每 100 人口提供 1 個建築格上限（向下取整），括號內為「已建／上限」。部分敵人【蝕人口】命中城堡時會永久削減基礎人口（最低 100）；人口下降導致超出上限時需拆除建築。'
+  }
+};
+
+function showResourceInfo(key) {
+  const info = RESOURCE_INFO[key];
+  if (!info) return;
+  const previewCard = document.getElementById('ui-preview-card');
+  const overlay = document.getElementById('ui-preview-overlay');
+  if (!previewCard || !overlay) return;
+
+  previewCard.className = 'preview-card type-situation';
+  const iconHtml = key === 'gold' ? GOLD_COIN_SVG : info.icon;
+  previewCard.innerHTML = `
+    <div class="preview-head">
+      <h3 class="preview-title" style="display:flex;align-items:center;gap:6px;">${iconHtml} ${escapeHtml(info.title)}</h3>
+    </div>
+    <div class="preview-stats">
+      <span class="cost-pill" style="color:${info.carryColor};border-color:${info.carryColor};">${escapeHtml(info.carry)}</span>
+    </div>
+    <div class="preview-desc">${escapeHtml(info.desc)}</div>
+    <div class="preview-hint">點擊任意處關閉</div>
+  `;
+  overlay.classList.add('open');
+}
+
+function computeOwnedTagStats() {
+  const zones = [
+    ['deck', game.deck || []],
+    ['hand', game.hand || []],
+    ['discard', game.discard || []],
+    ['buildings', game.buildings || []]
+  ];
+  const map = new Map();
+  let totalCards = 0;
+
+  for (const [zoneKey, list] of zones) {
+    totalCards += list.length;
+    for (const c of list) {
+      const tags = (c.tags && c.tags.length) ? c.tags : ['無標籤'];
+      for (const tag of tags) {
+        if (!map.has(tag)) {
+          map.set(tag, { tag, total: 0, deck: 0, hand: 0, discard: 0, buildings: 0 });
+        }
+        const row = map.get(tag);
+        row.total += 1;
+        row[zoneKey] += 1;
+      }
+    }
+  }
+
+  const rows = [...map.values()].sort((a, b) => b.total - a.total || a.tag.localeCompare(b.tag, 'zh-Hant'));
+  return { rows, totalCards };
+}
+
+function renderDeckTagStats() {
+  const listEl = document.getElementById('ui-deck-tags-list');
+  if (!listEl) return;
+  const { rows } = computeOwnedTagStats();
+  if (rows.length === 0) {
+    listEl.innerHTML = '<span style="color:var(--muted);font-size:0.72em;">目前無卡牌</span>';
+    return;
+  }
+  listEl.innerHTML = rows.map(r =>
+    `<span class="tag-stat-pill">${escapeHtml(r.tag)} <strong>${r.total}</strong></span>`
+  ).join('');
+}
+
+function openTagStatsModal() {
+  const actionsEl = document.getElementById('ui-modal-actions');
+  actionsEl.dataset.dismissible = 'true';
+  const { rows, totalCards } = computeOwnedTagStats();
+  const bodyRows = rows.map(r => `
+    <tr>
+      <td>${escapeHtml(r.tag)}</td>
+      <td style="font-weight:800;color:var(--pop);">${r.total}</td>
+      <td>${r.deck}</td>
+      <td>${r.hand}</td>
+      <td>${r.discard}</td>
+      <td>${r.buildings}</td>
+    </tr>
+  `).join('');
+
+  const html = `
+    <div style="width:100%;overflow-x:auto;">
+      <table class="tag-stats-table">
+        <thead>
+          <tr>
+            <th>標籤</th>
+            <th>合計</th>
+            <th>牌庫</th>
+            <th>手牌</th>
+            <th>棄牌</th>
+            <th>建築</th>
+          </tr>
+        </thead>
+        <tbody>${bodyRows || '<tr><td colspan="6" style="color:var(--muted);">目前無卡牌</td></tr>'}</tbody>
+      </table>
+    </div>
+  `;
+
+  openModal(
+    `牌組標籤統計（共 ${totalCards} 張）`,
+    '涵蓋牌庫、手牌、棄牌堆與建築區所有持有卡牌（不含已摧毀）。',
+    html,
+    `<button class="secondary" onclick="closeModal()">關閉</button>`
+  );
+}
+
 // ================= 主渲染函式 =================
 function render() {
   const maxSlots = getMaxSlots();
@@ -1140,6 +1284,8 @@ function render() {
   document.getElementById('ui-gold').textContent = game.gold;
   document.getElementById('ui-food').textContent = game.food;
   document.getElementById('ui-str').textContent = game.str;
+
+  renderDeckTagStats();
 
   // 資源跳動動畫
   pulseIfChanged('res-hp', 'hp', game.hp);
