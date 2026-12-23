@@ -417,6 +417,22 @@ button.end-turn {
   line-height: 1.3;
 }
 
+.version-stamp {
+  flex: 0 0 auto;
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px dashed rgba(54, 64, 82, 0.7);
+  text-align: center;
+  font-size: 0.74em;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  opacity: 0.85;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  user-select: text;
+}
+
 /* ================= 中央：主戰場 ================= */
 .col-center {
   display: flex;
