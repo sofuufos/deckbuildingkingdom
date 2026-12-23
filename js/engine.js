@@ -173,6 +173,14 @@ function getMarketRefreshCost() {
   return 1 + (game.marketRefreshCount || 0);
 }
 
+function drawMarketReplacement() {
+  if (game.marketDeck.length === 0 && game.marketDiscard.length > 0) {
+    game.marketDeck = shuffle(game.marketDiscard.splice(0));
+    log('市場棄牌堆已重新洗回市場牌庫。');
+  }
+  return game.marketDeck.length > 0 ? game.marketDeck.pop() : null;
+}
+
 function refreshMarketSlot(index, preferredRes = null) {
   if (game.gameOver) return false;
   if (index < 0 || index >= game.dynamicRow.length) return false;
@@ -201,12 +209,10 @@ function refreshMarketSlot(index, preferredRes = null) {
     game.marketRefreshCount += 1;
   }
 
+  // 先補新牌再棄除原卡，避免市場牌庫為空時原封不動洗回抽到同一張
+  const replacement = drawMarketReplacement();
   game.marketDiscard.push(current);
-  if (game.marketDeck.length === 0 && game.marketDiscard.length > 0) {
-    game.marketDeck = shuffle(game.marketDiscard.splice(0));
-    log('市場棄牌堆已重新洗回市場牌庫。');
-  }
-  game.dynamicRow[index] = game.marketDeck.length > 0 ? game.marketDeck.pop() : null;
+  game.dynamicRow[index] = replacement;
   game.stats.marketRefreshes += 1;
 
   const nextName = game.dynamicRow[index] ? game.dynamicRow[index].name : '空位';
@@ -284,6 +290,7 @@ function onTrashCardEffect() {
   game.magicBonus = (game.magicBonus || 0) + 2;
   game.gold += 1;
   drawCards(1);
+  resolveSituationsInHand();
   log('梅林削牌連動：本回合魔法傷害 +2、+1 金幣，並抽 1 張牌！', 'log-good');
 }
 
@@ -330,7 +337,7 @@ function playHandCard(uid) {
       }
     }
 
-    card.play(game);
+    card.play(game, card);
     resolveSituationsInHand();
   }
   render();
@@ -352,9 +359,7 @@ function buyCard(source, index) {
   log(`購買【${def.name}】進入棄牌堆。`, 'log-good');
 
   if (source === 'dynamic') {
-    game.dynamicRow[index] = game.marketDeck.length > 0
-      ? game.marketDeck.pop()
-      : null;
+    game.dynamicRow[index] = drawMarketReplacement();
   }
   render();
 }
@@ -413,7 +418,10 @@ function settlePendingFamine() {
 function endPlayerTurn() {
   if (game.gameOver) return;
 
-  // 回合結束時先結算乾旱／飢荒（玩家本回合出牌產糧一定救得了）
+  // 先結算手牌中任何尚未結算的時局卡（避免透過抽牌時機逃掉乾旱）
+  resolveSituationsInHand();
+
+  // 回合結束時結算乾旱／飢荒（玩家本回合出牌產糧一定救得了）
   settlePendingFamine();
   if (checkGameEnd()) { render(); return; }
 
@@ -517,9 +525,9 @@ function applySingleEnemyAttack(enemy, effAtk, target) {
 function finishWorldTurnAfterAttacks() {
   if (checkGameEnd()) { render(); return; }
 
-  // 2. 翻開 2 張世界牌庫
+  // 2. 翻開 2 張世界牌庫（若中途城堡血量歸零或牌庫翻空則立即停止）
   for (let i = 0; i < 2; i++) {
-    if (game.worldDeck.length === 0) break;
+    if (game.hp <= 0 || game.worldDeck.length === 0) break;
     const wCard = game.worldDeck.pop();
     if (wCard.type === 'enemy') {
       spawnEnemy(wCard.id, wCard.stageLabel);
@@ -527,7 +535,10 @@ function finishWorldTurnAfterAttacks() {
     } else {
       wCard.resolve(game);
     }
+    if (game.hp <= 0) break;
   }
+
+  if (checkGameEnd()) { render(); return; }
 
   // 檢查是否因建築被拆或人口下降導致建築數超過上限
   if (game.buildings.length > getMaxSlots()) {
@@ -537,8 +548,6 @@ function finishWorldTurnAfterAttacks() {
       return;
     }
   }
-
-  if (checkGameEnd()) { render(); return; }
 
   game.turn += 1;
   startPlayerTurn();

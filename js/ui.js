@@ -103,11 +103,10 @@ function getAnimDelay(ms) {
   return ms;
 }
 
-function spawnFloatingText(targetEl, text, cls = '') {
-  if (!targetEl || uiState.animMode === 'off' || uiState.skipAnimRequested) return;
+function spawnFloatingTextAtRect(r, text, cls = '') {
+  if (!r || uiState.animMode === 'off' || uiState.skipAnimRequested) return;
   const fxLayer = document.getElementById('ui-fx-layer');
   if (!fxLayer) return;
-  const r = targetEl.getBoundingClientRect();
   if (!r.width && !r.height) return;
   const div = document.createElement('div');
   div.className = `fx-float ${cls}`;
@@ -118,22 +117,53 @@ function spawnFloatingText(targetEl, text, cls = '') {
   setTimeout(() => div.remove(), uiState.animMode === 'fast' ? 420 : 820);
 }
 
+function spawnFloatingText(targetEl, text, cls = '') {
+  if (!targetEl) return;
+  spawnFloatingTextAtRect(targetEl.getBoundingClientRect(), text, cls);
+}
+
+function spawnDeathGhost(el, dieClass) {
+  if (!el || uiState.animMode === 'off' || uiState.skipAnimRequested) return;
+  const fxLayer = document.getElementById('ui-fx-layer');
+  if (!fxLayer) return;
+  const r = el.getBoundingClientRect();
+  if (!r.width && !r.height) return;
+  const ghost = el.cloneNode(true);
+  ghost.removeAttribute('onclick');
+  ghost.removeAttribute('oncontextmenu');
+  ghost.removeAttribute('ontouchstart');
+  ghost.removeAttribute('ontouchend');
+  ghost.removeAttribute('ontouchmove');
+  ghost.style.position = 'fixed';
+  ghost.style.left = `${r.left}px`;
+  ghost.style.top = `${r.top}px`;
+  ghost.style.width = `${r.width}px`;
+  ghost.style.height = `${r.height}px`;
+  ghost.style.margin = '0';
+  ghost.style.pointerEvents = 'none';
+  ghost.style.zIndex = '94';
+  ghost.classList.add(dieClass);
+  fxLayer.appendChild(ghost);
+  setTimeout(() => ghost.remove(), uiState.animMode === 'fast' ? 220 : 380);
+}
+
 function triggerEnemyHitFx(enemyUid, dmg, killed, enemy) {
   if (uiState.animMode === 'off') return;
   const el = document.querySelector(`[data-enemy-uid="${enemyUid}"]`);
   if (!el) return;
+  const rect = el.getBoundingClientRect();
   el.classList.remove('enemy-hit');
   void el.offsetWidth;
   el.classList.add('enemy-hit');
-  spawnFloatingText(el, `-${dmg}`, 'dmg');
+  spawnFloatingTextAtRect(rect, `-${dmg}`, 'dmg');
   if (killed) {
-    el.classList.add('enemy-die');
+    spawnDeathGhost(el, 'enemy-die');
     const rewards = [];
     if (enemy.rewardGold) rewards.push(`+${enemy.rewardGold}金`);
     if (enemy.rewardFood) rewards.push(`+${enemy.rewardFood}糧`);
     if (enemy.rewardHp) rewards.push(`+${enemy.rewardHp}HP`);
     if (rewards.length) {
-      setTimeout(() => spawnFloatingText(el, rewards.join(' '), 'reward'), 120);
+      setTimeout(() => spawnFloatingTextAtRect(rect, rewards.join(' '), 'reward'), 120);
     }
   }
 }
@@ -165,20 +195,30 @@ function triggerBuildingHitFx(enemyUid, buildingUid, dmg, destroyed, bldName) {
   }
   const bldEl = document.querySelector(`[data-building-uid="${buildingUid}"]`);
   if (bldEl) {
+    const rect = bldEl.getBoundingClientRect();
     bldEl.classList.remove('building-hit');
     void bldEl.offsetWidth;
     bldEl.classList.add('building-hit');
-    spawnFloatingText(bldEl, destroyed ? `-${dmg} 摧毀!` : `-${dmg}`, 'dmg-bld');
+    spawnFloatingTextAtRect(rect, destroyed ? `-${dmg} 摧毀!` : `-${dmg}`, 'dmg-bld');
     if (destroyed) {
-      bldEl.classList.add('building-die');
+      spawnDeathGhost(bldEl, 'building-die');
     }
   }
 }
 
 function playWorldTurnAnimations(onComplete) {
-  const events = buildWorldAttackEvents();
-  if (events.length === 0 || uiState.animMode === 'off') {
-    events.forEach(ev => applySingleEnemyAttack(ev.enemy, ev.effAtk, ev.target));
+  const enemiesSnapshot = [...game.enemies];
+  const executeOne = (enemy) => {
+    const effAtk = Math.max(0, enemy.atk - (enemy.tempAtkDebuff || 0));
+    const target = chooseEnemyTarget(enemy);
+    applySingleEnemyAttack(enemy, effAtk, target);
+  };
+
+  if (enemiesSnapshot.length === 0 || uiState.animMode === 'off') {
+    for (const enemy of enemiesSnapshot) {
+      if (game.hp <= 0) break;
+      executeOne(enemy);
+    }
     onComplete();
     return;
   }
@@ -193,10 +233,9 @@ function playWorldTurnAnimations(onComplete) {
 
   let idx = 0;
   const step = () => {
-    if (uiState.skipAnimRequested || game.hp <= 0 || idx >= events.length) {
-      while (idx < events.length && game.hp > 0) {
-        const ev = events[idx++];
-        applySingleEnemyAttack(ev.enemy, ev.effAtk, ev.target);
+    if (uiState.skipAnimRequested || game.hp <= 0 || idx >= enemiesSnapshot.length) {
+      while (idx < enemiesSnapshot.length && game.hp > 0) {
+        executeOne(enemiesSnapshot[idx++]);
       }
       uiState.animQueueActive = false;
       uiState.skipAnimRequested = false;
@@ -206,8 +245,7 @@ function playWorldTurnAnimations(onComplete) {
       return;
     }
 
-    const ev = events[idx++];
-    applySingleEnemyAttack(ev.enemy, ev.effAtk, ev.target);
+    executeOne(enemiesSnapshot[idx++]);
     render();
     setTimeout(step, getAnimDelay(380));
   };
@@ -300,11 +338,11 @@ function onModalBackdropClick(e) {
   }
 }
 
-function openTrashModal() {
+function openTrashModal(excludeUid = null) {
   const candidates = [
     ...game.hand.map(c => ({ zone: 'hand', card: c })),
     ...game.discard.map(c => ({ zone: 'discard', card: c }))
-  ];
+  ].filter(({ card }) => excludeUid === null || card.uid !== excludeUid);
   if (candidates.length === 0) return;
 
   const actionsEl = document.getElementById('ui-modal-actions');
@@ -326,7 +364,7 @@ function openTrashModal() {
 
   openModal(
     '大法師梅林：選擇摧毀至多 1 張牌',
-    '將選中的牌永久移出本局遊戲。',
+    '將選中的牌永久移出本局遊戲（不含本次打出的梅林）。',
     html,
     `<button class="secondary" onclick="closeModal()">跳過不摧毀</button>`
   );
@@ -370,6 +408,8 @@ function confirmTargetEnemy(idx, dmg, sourceName) {
   const killed = damageEnemy(idx, dmg, opts);
   if (killed && opts.drawOnKill) {
     drawCards(1);
+    log(`${sourceName} 擊殺敵人：抽 1 張牌！`, 'log-good');
+    resolveSituationsInHand();
     render();
   }
 }

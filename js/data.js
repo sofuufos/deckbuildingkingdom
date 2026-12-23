@@ -15,7 +15,7 @@ const CARD_DEFS = {
   // ===== 固定市場（隨時可買） =====
   guard: {
     id: 'guard', name: '商隊護衛', type: 'action', tags: ['國民', '近戰'],
-    costGold: 2, costFood: 0, desc: '+2 武力（若場上有軍械工坊，再觸發 +1 武力）',
+    costGold: 2, costFood: 0, desc: '+2 武力',
     play(g) {
       g.str += 2;
     }
@@ -110,7 +110,7 @@ const CARD_DEFS = {
   market_b: {
     id: 'market_b', name: '王國市集', type: 'building', tags: ['經濟', '商業'],
     costGold: 2, costFood: 1, maxHp: 5, taunt: false, bonusPop: 0,
-    desc: '耐久 5。建造時與回合開始：+2 金幣；每有 1 座其他「經濟」建築，額外 +1 金幣並 +1 武力（上限 +2）。',
+    desc: '耐久 5。建造時與回合開始：+2 金幣；每有 1 座其他「經濟」建築，額外 +1 金幣，並 +1 武力（武力上限 +2）。',
     onTurnStart(g, ctx) {
       const otherEco = g.buildings.filter(b => b !== (ctx && ctx.building) && b.tags.includes('經濟')).length;
       const gain = 2 + otherEco;
@@ -200,10 +200,10 @@ const CARD_DEFS = {
   merlin: {
     id: 'merlin', name: '大法師梅林', type: 'action', tags: ['英雄', '魔法'],
     costGold: 3, costFood: 1,
-    desc: '【魔法】+2 武力；可摧毀手牌或棄牌堆至多 1 張牌。若摧毀牌，本回合魔法傷害 +2、+1 金幣並抽 1 張牌。',
-    play(g) {
+    desc: '【魔法】+2 武力；可摧毀手牌或棄牌堆至多 1 張牌（不含本次打出的梅林）。若摧毀牌，本回合魔法傷害 +2、+1 金幣並抽 1 張牌。',
+    play(g, card) {
       g.str += 2;
-      openTrashModal();
+      openTrashModal(card ? card.uid : null);
     }
   },
   arcane_sanctum: {
@@ -296,7 +296,7 @@ const ENEMY_DEFS = {
     id: 'dragon', name: '深淵魔龍', type: 'enemy', stage: 3,
     maxHp: 14, atk: 4, rewardGold: 4, rewardFood: 0, rewardHp: 4,
     isDragon: true, dragonBreathDmg: 1,
-    desc: '史詩 HP 14 / 攻擊 4｜【龍壓】每回合存活攻擊 +1，並對城堡造成 1 穿透灼燒（無視嘲諷）。擊殺 +4 金、城堡 +4 HP'
+    desc: '史詩 HP 14 / 攻擊 4｜【龍壓】每回合結束（即使攻擊降至 0），攻擊仍 +1 並對城堡造成 1 穿透灼燒（無視嘲諷）。擊殺 +4 金、城堡 +4 HP'
   }
 };
 
