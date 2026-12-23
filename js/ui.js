@@ -505,6 +505,47 @@ function openTrashViewer() {
   openPileViewer('已摧毀的卡牌', game.trash, '目前尚未摧毀任何卡牌。');
 }
 
+function openMarketDeckViewer() {
+  const actionsEl = document.getElementById('ui-modal-actions');
+  actionsEl.dataset.dismissible = 'true';
+
+  const sortByName = (list) => [...list].sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
+  const renderList = (list, emptyMsg) => {
+    if (list.length === 0) return `<div style="color:var(--muted);font-size:0.88em;margin-bottom:8px;">${emptyMsg}</div>`;
+    return `<div class="modal-options" style="margin-bottom:10px;">${sortByName(list).map(c => {
+      const meta = getTypeMeta(c.type);
+      return `
+        <div class="modal-card ${meta.cls}">
+          <div>
+            <div style="font-weight:800;font-size:0.9em;">${meta.icon} ${escapeHtml(c.name)}</div>
+            <div style="margin:3px 0;">${formatCostBadges(c)}</div>
+            <div style="font-size:0.72em;color:var(--muted);margin:2px 0;">${meta.label} / ${escapeHtml((c.tags || []).join(' / '))}</div>
+            <div style="font-size:0.74em;line-height:1.3;">${escapeHtml(c.desc)}</div>
+          </div>
+        </div>
+      `;
+    }).join('')}</div>`;
+  };
+
+  const deckCount = game.marketDeck.length;
+  const discardList = game.marketDiscard || [];
+  const html = `
+    <div style="width:100%;">
+      <div class="section-label" style="margin-top:0;">市場牌庫（${deckCount} 張，依卡名排序）</div>
+      ${renderList(game.marketDeck, '市場牌庫目前已空，下次刷新將重洗棄牌堆。')}
+      <div class="section-label">市場棄牌堆（${discardList.length} 張）</div>
+      ${renderList(discardList, '尚未有刷新棄除的市場卡。')}
+    </div>
+  `;
+
+  openModal(
+    `市場牌庫清單（牌庫 ${deckCount} / 棄牌 ${discardList.length}）`,
+    '唯讀檢視，不顯示實際抽牌順序。',
+    html,
+    `<button class="secondary" onclick="closeModal()">關閉</button>`
+  );
+}
+
 function openPileViewer(title, list, emptyMsg, subtitle = '唯讀檢視') {
   const actionsEl = document.getElementById('ui-modal-actions');
   actionsEl.dataset.dismissible = 'true';
@@ -561,8 +602,14 @@ function onPlaySelectedCard(uid, event) {
 
   // 火球術在 2 名以上敵人時進入中央戰場選目標模式
   if (card.id === 'fireball' && game.enemies.length > 1) {
+    const dmg = 3 + (game.magicBonus || 0);
     uiState.selectedHandUid = null;
-    uiState.targetMode = { cardUid: card.uid, cardName: card.name, dmg: 4 };
+    uiState.targetMode = {
+      cardUid: card.uid,
+      cardName: card.name,
+      dmg,
+      opts: { ignoreArmor: true, drawOnKill: true, sourceName: card.name }
+    };
     document.body.classList.add('target-mode');
     render();
     return;
@@ -761,7 +808,7 @@ function onEnemyCardClick(enemyIdx, event) {
   if (event && event.target.closest('button')) return;
 
   if (uiState.targetMode) {
-    const { cardUid, dmg } = uiState.targetMode;
+    const { cardUid, dmg, opts } = uiState.targetMode;
     const idx = game.hand.findIndex(c => c.uid === cardUid);
     uiState.targetMode = null;
     document.body.classList.remove('target-mode');
@@ -769,7 +816,23 @@ function onEnemyCardClick(enemyIdx, event) {
       const [card] = game.hand.splice(idx, 1);
       game.discard.push(card);
       log(`打出行動：${card.name}`);
-      damageEnemy(enemyIdx, dmg);
+
+      // 奧術聖所連動：本回合首次打出魔法牌，城堡 +1 HP 並 +1 金幣
+      if (card.tags && card.tags.includes('魔法') && !game.sanctumTriggeredThisTurn) {
+        const hasSanctum = game.buildings.some(b => b.id === 'arcane_sanctum');
+        if (hasSanctum && !(game.turnEffects && game.turnEffects.buildingsDisabled)) {
+          game.sanctumTriggeredThisTurn = true;
+          game.hp = Math.min(game.maxHp, game.hp + 1);
+          game.gold += 1;
+          log('奧術聖所連動：城堡回復 1 HP，+1 金幣！', 'log-good');
+        }
+      }
+
+      const killed = damageEnemy(enemyIdx, dmg, opts || { ignoreArmor: true, sourceName: card.name });
+      if (killed && opts && opts.drawOnKill) {
+        drawCards(1);
+        log(`${card.name} 擊殺敵人：抽 1 張牌！`, 'log-good');
+      }
       resolveSituationsInHand();
     }
     render();

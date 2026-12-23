@@ -171,7 +171,10 @@ const CARD_DEFS = {
       }
       if (g.enemies.length === 1) {
         const killed = damageEnemy(0, dmg, { ignoreArmor: true, sourceName: '火球術' });
-        if (killed) drawCards(1);
+        if (killed) {
+          drawCards(1);
+          log('火球術擊殺敵人：抽 1 張牌！', 'log-good');
+        }
       } else {
         openTargetEnemyModal(dmg, '火球術', { ignoreArmor: true, drawOnKill: true });
       }

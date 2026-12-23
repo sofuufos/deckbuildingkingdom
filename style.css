@@ -337,6 +337,16 @@ button.end-turn {
   white-space: nowrap;
 }
 
+.badge-btn {
+  cursor: pointer;
+  transition: border-color 140ms ease, filter 140ms ease;
+}
+
+.badge-btn:hover {
+  border-color: var(--accent);
+  filter: brightness(1.12);
+}
+
 .panel-scroll {
   flex: 1 1 auto;
   min-height: 0;
