@@ -1129,6 +1129,83 @@ body.target-mode .enemy-card.targetable {
   transition: transform 250ms cubic-bezier(0.25, 0.85, 0.35, 1), opacity 250ms ease;
 }
 
+/* ================= 戰鬥表演動畫 ================= */
+.cost-pill.cost-up {
+  color: #ff9aa2 !important;
+  border-color: rgba(255, 107, 120, 0.75) !important;
+}
+
+.cost-pill.cost-down {
+  color: #b8f2ad !important;
+  border-color: rgba(142, 208, 129, 0.85) !important;
+}
+
+.fx-float {
+  position: fixed;
+  transform: translate(-50%, 0);
+  font-weight: 900;
+  font-size: 1.05em;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+  pointer-events: none;
+  z-index: 96;
+  white-space: nowrap;
+  animation: fx-float-up 820ms ease-out forwards;
+}
+
+.fx-float.dmg { color: #ff6b78; }
+.fx-float.dmg-castle { color: #ff4757; font-size: 1.15em; }
+.fx-float.dmg-bld { color: #f7b774; }
+.fx-float.reward { color: #ffe066; }
+
+@keyframes fx-float-up {
+  0% { opacity: 1; transform: translate(-50%, 0) scale(1.1); }
+  25% { opacity: 1; transform: translate(-50%, -14px) scale(1.25); }
+  100% { opacity: 0; transform: translate(-50%, -46px) scale(0.95); }
+}
+
+@keyframes enemy-hit {
+  0%, 100% { transform: translateX(0); filter: brightness(1); }
+  20% { transform: translateX(-6px); filter: brightness(1.6) saturate(1.4); }
+  45% { transform: translateX(6px); background: #5a222b; }
+  70% { transform: translateX(-3px); }
+}
+
+@keyframes enemy-die {
+  0% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.65) rotate(-6deg); filter: grayscale(1); }
+}
+
+@keyframes enemy-lunge {
+  0% { transform: translateY(0) scale(1); }
+  35% { transform: translateY(-20px) scale(1.08); box-shadow: 0 0 18px rgba(255, 71, 87, 0.65); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+@keyframes castle-hit {
+  0%, 100% { transform: translateX(0); background: var(--panel-elev); }
+  25% { transform: translateX(-5px); background: #5a1f28; border-color: #ff4757; }
+  55% { transform: translateX(5px); background: #4a1a22; }
+  80% { transform: translateX(-2px); }
+}
+
+@keyframes building-hit {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px); filter: brightness(1.45); border-color: #ff6b78; }
+  60% { transform: translateX(5px); }
+}
+
+@keyframes building-die {
+  0% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0.15; transform: scale(0.85); }
+}
+
+.enemy-hit { animation: enemy-hit 280ms ease; }
+.enemy-die { animation: enemy-die 320ms ease forwards; }
+.enemy-lunge { animation: enemy-lunge 320ms cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+.castle-hit { animation: castle-hit 320ms ease; }
+.building-hit { animation: building-hit 280ms ease; }
+.building-die { animation: building-die 340ms ease forwards; }
+
 /* ================= 系統紀錄抽屜 ================= */
 .log-drawer {
   position: fixed;

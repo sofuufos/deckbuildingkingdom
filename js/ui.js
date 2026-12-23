@@ -8,9 +8,16 @@ const TYPE_META = {
 };
 
 const KEYWORD_DEFS = {
-  '嘲諷': '敵人在世界回合會優先攻擊擁有【嘲諷】的建築，保護城堡。',
-  '時局': '抽到時自動強制結算，不佔用手牌操作。',
-  '軍事': '具備「軍事」標籤的建築可觸發緊急動員等卡牌的額外加成。',
+  '嘲諷': '敵人在世界回合會優先攻擊擁有【嘲諷】的建築（含拆建築敵人），保護城堡與經濟建築。',
+  '時局': '抽到時自動觸發；乾旱／飢荒會保留到回合結束才結算。',
+  '軍事': '具備「軍事」標籤的建築可觸發緊急動員、軍械工坊等連動。',
+  '經濟': '經濟建築在建造當下與每回合開始皆會產出，並強化王國市集與黃金商隊。',
+  '魔法': '無視敵人【虛體】減免，並受大法師梅林與奧術聖所加成。',
+  '遠程': '無視敵人【虛體】減免。',
+  '虛體': '一般武力傷害 -1（最低 1），遠程與魔法傷害無視此減免。',
+  '拆建築': '無嘲諷建築時會優先攻擊非嘲諷建築，並造成 +1 額外傷害。',
+  '蝕人口': '命中城堡時永久削減 30 人口（最低 100），可能導致建築格縮減。',
+  '龍壓': '深淵魔龍每存活一回合攻擊 +1，並對城堡造成 1 穿透灼燒（無視嘲諷）。',
   '摧毀': '將卡牌永久移出本局遊戲，精簡牌庫提高抽牌品質。',
   '人口': '每 100 人口提供 1 個建築格上限（向下取整）。'
 };
@@ -18,14 +25,17 @@ const KEYWORD_DEFS = {
 let uiState = {
   selectedHandUid: null,
   selectedMarket: null, // { source, index }
-  targetMode: null,     // { cardUid, cardName, dmg }
+  targetMode: null,     // { cardUid, cardName, dmg, opts }
   prevStats: null,
   eventQueue: [],
   suppressEventOverlay: false,
   pressTimer: null,
   longPressFired: false,
   dragJustFinished: false,
-  activeDrag: null
+  activeDrag: null,
+  animMode: (typeof localStorage !== 'undefined' && localStorage.getItem('dk_anim_mode')) || 'normal', // 'normal' | 'fast' | 'off'
+  animQueueActive: false,
+  skipAnimRequested: false
 };
 
 // ================= HTML 跳脫與輔助 =================
@@ -44,18 +54,165 @@ function getTypeMeta(type) {
 
 const GOLD_COIN_SVG = '<svg class="icon-coin" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="8.5" fill="#f0cb72" stroke="#b8862d" stroke-width="1.5"/><circle cx="10" cy="10" r="5.5" fill="none" stroke="#b8862d" stroke-width="1.1"/><rect x="8.8" y="6.8" width="2.4" height="6.4" rx="0.8" fill="#9c6b19"/></svg>';
 
-function formatCostBadges(c) {
+function formatCostBadges(c, effCost = null) {
+  const gold = effCost ? effCost.gold : (c.costGold || 0);
+  const food = effCost ? effCost.food : (c.costFood || 0);
+  const baseGold = c.costGold || 0;
+  const baseFood = c.costFood || 0;
   const parts = [];
-  if (c.costGold > 0) parts.push(`<span class="cost-pill gold">${GOLD_COIN_SVG}${c.costGold}</span>`);
-  if (c.costFood > 0) parts.push(`<span class="cost-pill food">🌾${c.costFood}</span>`);
+  if (gold > 0) {
+    const cls = gold > baseGold ? 'cost-up' : (gold < baseGold ? 'cost-down' : '');
+    parts.push(`<span class="cost-pill gold ${cls}">${GOLD_COIN_SVG}${gold}</span>`);
+  }
+  if (food > 0) {
+    const cls = food > baseFood ? 'cost-up' : (food < baseFood ? 'cost-down' : '');
+    parts.push(`<span class="cost-pill food ${cls}">🌾${food}</span>`);
+  }
   return parts.join('') || '<span class="cost-pill">免費</span>';
 }
 
 function getShortageText(c) {
+  if (typeof canBuyMarketCard === 'function') {
+    const chk = canBuyMarketCard(c);
+    return chk.ok ? '' : chk.reason;
+  }
   const lack = [];
   if (game.gold < c.costGold) lack.push(`${c.costGold - game.gold} 金幣`);
   if (game.food < c.costFood) lack.push(`${c.costFood - game.food} 糧食`);
   return lack.length ? `缺 ${lack.join('、')}` : '';
+}
+
+function cycleAnimMode() {
+  const order = ['normal', 'fast', 'off'];
+  const next = order[(order.indexOf(uiState.animMode) + 1) % order.length];
+  uiState.animMode = next;
+  try { localStorage.setItem('dk_anim_mode', next); } catch (_) {}
+  updateAnimToggleBtn();
+}
+
+function updateAnimToggleBtn() {
+  const btn = document.getElementById('btn-anim-mode');
+  if (!btn) return;
+  const labels = { normal: '動畫：正常', fast: '動畫：快速', off: '動畫：關閉' };
+  btn.textContent = labels[uiState.animMode] || '動畫：正常';
+}
+
+function getAnimDelay(ms) {
+  if (uiState.animMode === 'off' || uiState.skipAnimRequested) return 0;
+  if (uiState.animMode === 'fast') return Math.round(ms * 0.4);
+  return ms;
+}
+
+function spawnFloatingText(targetEl, text, cls = '') {
+  if (!targetEl || uiState.animMode === 'off' || uiState.skipAnimRequested) return;
+  const fxLayer = document.getElementById('ui-fx-layer');
+  if (!fxLayer) return;
+  const r = targetEl.getBoundingClientRect();
+  if (!r.width && !r.height) return;
+  const div = document.createElement('div');
+  div.className = `fx-float ${cls}`;
+  div.textContent = text;
+  div.style.left = `${r.left + r.width / 2}px`;
+  div.style.top = `${r.top + Math.min(28, r.height * 0.35)}px`;
+  fxLayer.appendChild(div);
+  setTimeout(() => div.remove(), uiState.animMode === 'fast' ? 420 : 820);
+}
+
+function triggerEnemyHitFx(enemyUid, dmg, killed, enemy) {
+  if (uiState.animMode === 'off') return;
+  const el = document.querySelector(`[data-enemy-uid="${enemyUid}"]`);
+  if (!el) return;
+  el.classList.remove('enemy-hit');
+  void el.offsetWidth;
+  el.classList.add('enemy-hit');
+  spawnFloatingText(el, `-${dmg}`, 'dmg');
+  if (killed) {
+    el.classList.add('enemy-die');
+    const rewards = [];
+    if (enemy.rewardGold) rewards.push(`+${enemy.rewardGold}金`);
+    if (enemy.rewardFood) rewards.push(`+${enemy.rewardFood}糧`);
+    if (enemy.rewardHp) rewards.push(`+${enemy.rewardHp}HP`);
+    if (rewards.length) {
+      setTimeout(() => spawnFloatingText(el, rewards.join(' '), 'reward'), 120);
+    }
+  }
+}
+
+function triggerCastleHitFx(enemyUid, dmg, isBreath = false) {
+  if (uiState.animMode === 'off') return;
+  const enemyEl = document.querySelector(`[data-enemy-uid="${enemyUid}"]`);
+  if (enemyEl) {
+    enemyEl.classList.remove('enemy-lunge');
+    void enemyEl.offsetWidth;
+    enemyEl.classList.add('enemy-lunge');
+  }
+  const hpEl = document.getElementById('res-hp');
+  if (hpEl) {
+    hpEl.classList.remove('castle-hit');
+    void hpEl.offsetWidth;
+    hpEl.classList.add('castle-hit');
+    spawnFloatingText(hpEl, isBreath ? `龍息 -${dmg}` : `-${dmg}`, 'dmg-castle');
+  }
+}
+
+function triggerBuildingHitFx(enemyUid, buildingUid, dmg, destroyed, bldName) {
+  if (uiState.animMode === 'off') return;
+  const enemyEl = document.querySelector(`[data-enemy-uid="${enemyUid}"]`);
+  if (enemyEl) {
+    enemyEl.classList.remove('enemy-lunge');
+    void enemyEl.offsetWidth;
+    enemyEl.classList.add('enemy-lunge');
+  }
+  const bldEl = document.querySelector(`[data-building-uid="${buildingUid}"]`);
+  if (bldEl) {
+    bldEl.classList.remove('building-hit');
+    void bldEl.offsetWidth;
+    bldEl.classList.add('building-hit');
+    spawnFloatingText(bldEl, destroyed ? `-${dmg} 摧毀!` : `-${dmg}`, 'dmg-bld');
+    if (destroyed) {
+      bldEl.classList.add('building-die');
+    }
+  }
+}
+
+function playWorldTurnAnimations(onComplete) {
+  const events = buildWorldAttackEvents();
+  if (events.length === 0 || uiState.animMode === 'off') {
+    events.forEach(ev => applySingleEnemyAttack(ev.enemy, ev.effAtk, ev.target));
+    onComplete();
+    return;
+  }
+
+  uiState.animQueueActive = true;
+  uiState.skipAnimRequested = false;
+
+  const onSkipClick = () => {
+    if (uiState.animQueueActive) uiState.skipAnimRequested = true;
+  };
+  document.addEventListener('pointerdown', onSkipClick, { capture: true, once: true });
+
+  let idx = 0;
+  const step = () => {
+    if (uiState.skipAnimRequested || game.hp <= 0 || idx >= events.length) {
+      while (idx < events.length && game.hp > 0) {
+        const ev = events[idx++];
+        applySingleEnemyAttack(ev.enemy, ev.effAtk, ev.target);
+      }
+      uiState.animQueueActive = false;
+      uiState.skipAnimRequested = false;
+      document.removeEventListener('pointerdown', onSkipClick, { capture: true });
+      render();
+      onComplete();
+      return;
+    }
+
+    const ev = events[idx++];
+    applySingleEnemyAttack(ev.enemy, ev.effAtk, ev.target);
+    render();
+    setTimeout(step, getAnimDelay(380));
+  };
+
+  setTimeout(step, getAnimDelay(120));
 }
 
 // ================= 日誌與事件提示浮層 =================
@@ -182,12 +339,16 @@ function confirmTrash(zone, uid) {
     const [removed] = arr.splice(idx, 1);
     game.trash.push(removed);
     log(`摧毀了【${removed.name}】。`, 'log-good');
+    if (typeof onTrashCardEffect === 'function') onTrashCardEffect();
   }
   closeModal();
   render();
 }
 
-function openTargetEnemyModal(dmg, sourceName) {
+let pendingTargetOpts = {};
+
+function openTargetEnemyModal(dmg, sourceName, opts = {}) {
+  pendingTargetOpts = opts || {};
   const actionsEl = document.getElementById('ui-modal-actions');
   actionsEl.dataset.dismissible = 'false';
 
@@ -197,15 +358,20 @@ function openTargetEnemyModal(dmg, sourceName) {
         <div style="font-weight:800;">👹 ${escapeHtml(e.name)}</div>
         <div style="font-size:0.85em;color:#ff9aa2;margin-top:4px;">HP ${e.hp}/${e.maxHp} ｜ 攻 ${e.atk}</div>
       </div>
-      <button class="danger" onclick="confirmTargetEnemy(${i}, ${dmg})">造成 ${dmg} 傷害</button>
+      <button class="danger" onclick="confirmTargetEnemy(${i}, ${dmg}, '${escapeHtml(sourceName)}')">造成 ${dmg} 傷害</button>
     </div>
   `).join('');
   openModal(`${sourceName}：選擇攻擊目標`, '', html, '');
 }
 
-function confirmTargetEnemy(idx, dmg) {
+function confirmTargetEnemy(idx, dmg, sourceName) {
   closeModal();
-  damageEnemy(idx, dmg);
+  const opts = { ...pendingTargetOpts, sourceName };
+  const killed = damageEnemy(idx, dmg, opts);
+  if (killed && opts.drawOnKill) {
+    drawCards(1);
+    render();
+  }
 }
 
 function openExcessBuildingModal() {
@@ -630,10 +796,20 @@ function onMarketCardClick(source, index, event) {
 function onMarketCostClick(source, index, event) {
   const def = source === 'fixed' ? CARD_DEFS[game.fixedMarket[index]] : game.dynamicRow[index];
   if (!def || game.gameOver) return;
-  const canAfford = game.gold >= def.costGold && game.food >= def.costFood;
-  if (!canAfford) return;
+  const chk = canBuyMarketCard(def);
+  if (!chk.ok) return;
   event.stopPropagation();
   onBuyMarketCard(source, index, event);
+}
+
+function onRefreshMarketCard(index, event) {
+  if (event) event.stopPropagation();
+  if (game.gameOver) return;
+  const ok = refreshMarketSlot(index);
+  if (ok && uiState.selectedMarket && uiState.selectedMarket.source === 'dynamic' && uiState.selectedMarket.index === index) {
+    uiState.selectedMarket = null;
+    render();
+  }
 }
 
 function onBuyMarketCard(source, index, event) {
@@ -891,6 +1067,7 @@ function render() {
   const emptyCount = Math.max(0, maxSlots - game.buildings.length);
   const builtHtml = game.buildings.map(b => `
     <div class="card-building-item ${b.taunt ? 'taunt' : ''}"
+         data-building-uid="${b.uid}"
          oncontextmenu="event.preventDefault(); showCardPreview('building', ${b.uid})"
          ontouchstart="startLongPressPreview('building', ${b.uid})"
          ontouchend="cancelLongPressPreview()"
@@ -916,18 +1093,25 @@ function render() {
     ? '<div class="enemy-empty">目前戰場沒有敵人 🕊️</div>'
     : game.enemies.map((e, i) => {
       const hpBarPct = Math.max(0, Math.min(100, (e.hp / e.maxHp) * 100));
-      const highAtk = e.atk >= 4;
+      const effAtk = Math.max(0, e.atk - (e.tempAtkDebuff || 0));
+      const highAtk = effAtk >= 4;
       const targetable = Boolean(uiState.targetMode);
+      const traits = [];
+      if (e.targetPref === 'building') traits.push('拆建築');
+      if (e.popDamageOnCastle) traits.push('蝕人口');
+      if (e.armor) traits.push('虛體');
+      if (e.isDragon) traits.push('龍壓');
       return `
         <div class="enemy-card ${highAtk ? 'high-atk' : ''} ${targetable ? 'targetable' : ''}"
+             data-enemy-uid="${e.uid}"
              oncontextmenu="event.preventDefault(); showCardPreview('enemy', ${i})"
              ontouchstart="startLongPressPreview('enemy', ${i})"
              ontouchend="cancelLongPressPreview()"
              ontouchmove="cancelLongPressPreview()"
              onclick="onEnemyCardClick(${i}, event)">
           <div class="enemy-head">
-            <div class="enemy-title">👹 ${escapeHtml(e.name)}</div>
-            ${e.stageLabel ? `<span class="enemy-stage">${escapeHtml(e.stageLabel)}</span>` : ''}
+            <div class="enemy-title">${e.isDragon ? '🐉' : '👹'} ${escapeHtml(e.name)}</div>
+            ${traits.length ? `<span class="enemy-stage">${escapeHtml(traits.join('·'))}</span>` : (e.stageLabel ? `<span class="enemy-stage">${escapeHtml(e.stageLabel)}</span>` : '')}
           </div>
           <div class="enemy-stats-big">
             <div class="enemy-stat-box">
@@ -936,13 +1120,13 @@ function render() {
             </div>
             <div class="enemy-stat-box">
               <span class="enemy-stat-label">攻擊</span>
-              <span class="enemy-stat-num enemy-atk-num">${e.atk}</span>
+              <span class="enemy-stat-num enemy-atk-num">${effAtk}</span>
             </div>
           </div>
           <div class="enemy-hp-bar"><div class="enemy-hp-fill" style="width:${hpBarPct}%"></div></div>
           <div class="enemy-actions">
             <button class="danger" ${game.str < 1 || game.gameOver || targetable ? 'disabled' : ''} onclick="attackEnemyWithStr(${i}, 1)">打 1</button>
-            <button class="danger" ${game.str < e.hp || game.gameOver || targetable ? 'disabled' : ''} onclick="attackEnemyWithStr(${i}, ${e.hp})">擊殺(${e.hp})</button>
+            <button class="danger" ${game.str < (e.hp + (e.armor || 0)) || game.gameOver || targetable ? 'disabled' : ''} onclick="attackEnemyWithStr(${i}, ${e.hp + (e.armor || 0)})">擊殺(${e.hp + (e.armor || 0)})</button>
           </div>
         </div>
       `;
@@ -990,7 +1174,7 @@ function render() {
       `;
     }).join('');
 
-  // 右欄：固定市場與動態市場
+  // 左欄：固定市場與動態市場
   document.getElementById('ui-fixed-market').innerHTML = game.fixedMarket.map((id, i) =>
     renderMarketCard(CARD_DEFS[id], 'fixed', i)
   ).join('');
@@ -1003,10 +1187,16 @@ function render() {
 
 function renderMarketCard(c, source, index) {
   const meta = getTypeMeta(c.type);
-  const canAfford = !game.gameOver && game.gold >= c.costGold && game.food >= c.costFood;
-  const shortage = getShortageText(c);
+  const chk = canBuyMarketCard(c);
+  const canAfford = chk.ok;
+  const effCost = chk.cost || getEffectiveMarketCost(c);
+  const shortage = chk.ok ? '' : chk.reason;
   const isSelected = uiState.selectedMarket && uiState.selectedMarket.source === source && uiState.selectedMarket.index === index;
   const key = `${source}-${index}`;
+
+  const refreshCost = getMarketRefreshCost();
+  const canRefresh = source === 'dynamic' && !game.gameOver && (refreshCost === 0 || game.gold >= refreshCost || game.food >= refreshCost);
+  const refreshLabel = refreshCost === 0 ? '免費換' : `換(${refreshCost})`;
 
   return `
     <div class="market-card ${meta.cls} ${canAfford ? '' : 'unaffordable'} ${isSelected ? 'selected' : ''}"
@@ -1023,7 +1213,7 @@ function renderMarketCard(c, source, index) {
         </div>
         <div class="market-cost-badges ${canAfford ? 'can-buy' : ''}"
              ${canAfford ? `role="button" tabindex="0" title="點擊直接購買" onclick="onMarketCostClick('${source}', ${index}, event)"` : ''}>
-          ${formatCostBadges(c)}
+          ${formatCostBadges(c, effCost)}
         </div>
       </div>
       <div class="market-desc">${escapeHtml(c.desc)}</div>
@@ -1033,6 +1223,7 @@ function renderMarketCard(c, source, index) {
           <button ${canAfford ? '' : 'disabled'} onclick="onBuyMarketCard('${source}', ${index}, event)">
             ${canAfford ? '購買' : (shortage || '無法購買')}
           </button>
+          ${source === 'dynamic' ? `<button class="secondary btn-sm" ${canRefresh ? '' : 'disabled'} title="棄除並補上新卡（費用每回合遞增 1/2/3...，優先扣金幣）" onclick="onRefreshMarketCard(${index}, event)">🔄 ${refreshLabel}</button>` : ''}
           <button class="secondary btn-sm" onclick="event.stopPropagation(); showCardPreview('${source}', ${index})">詳情</button>
         </div>
       ` : ''}
@@ -1041,4 +1232,5 @@ function renderMarketCard(c, source, index) {
 }
 
 // 啟動遊戲
+updateAnimToggleBtn();
 initGame();
