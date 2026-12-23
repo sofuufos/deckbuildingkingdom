@@ -22,8 +22,6 @@ let uiState = {
   prevStats: null,
   eventQueue: [],
   suppressEventOverlay: false,
-  hoverTimer: null,
-  hoverSuppressedUntil: 0,
   pressTimer: null,
   longPressFired: false,
   dragJustFinished: false,
@@ -367,8 +365,6 @@ function onHandCardClick(uid, event) {
     uiState.dragJustFinished = false;
     return;
   }
-  cancelHoverPreview();
-  uiState.hoverSuppressedUntil = Date.now() + 900;
   hideCardPreview();
   if (uiState.longPressFired) {
     uiState.longPressFired = false;
@@ -385,8 +381,6 @@ function onHandCardClick(uid, event) {
 }
 
 function onPlaySelectedCard(uid, event) {
-  cancelHoverPreview();
-  uiState.hoverSuppressedUntil = Date.now() + 900;
   hideCardPreview();
   if (event) event.stopPropagation();
   if (game.gameOver) return;
@@ -477,10 +471,8 @@ function onHandCardPointerDown(uid, event) {
       // 向上拖曳超過門檻即啟動拖曳出牌
       if (drag.dy < -10 && Math.abs(drag.dy) > Math.abs(drag.dx)) {
         drag.started = true;
-        cancelHoverPreview();
         cancelLongPressPreview();
         hideCardPreview();
-        uiState.hoverSuppressedUntil = Date.now() + 900;
 
         const rect = drag.el.getBoundingClientRect();
         const ghost = drag.el.cloneNode(true);
@@ -488,8 +480,7 @@ function onHandCardPointerDown(uid, event) {
         ghost.querySelectorAll('.hand-card-play').forEach(b => b.remove());
         ghost.classList.remove('selected');
         ghost.classList.add('drag-ghost-card');
-        ghost.removeAttribute('onmouseenter');
-        ghost.removeAttribute('onmouseleave');
+        ghost.removeAttribute('oncontextmenu');
         ghost.removeAttribute('ontouchstart');
         ghost.removeAttribute('ontouchend');
         ghost.removeAttribute('ontouchmove');
@@ -595,7 +586,6 @@ function cancelTargetMode() {
 }
 
 function onEnemyCardClick(enemyIdx, event) {
-  cancelHoverPreview();
   if (uiState.longPressFired) {
     uiState.longPressFired = false;
     return;
@@ -619,8 +609,6 @@ function onEnemyCardClick(enemyIdx, event) {
 }
 
 function onMarketCardClick(source, index, event) {
-  cancelHoverPreview();
-  uiState.hoverSuppressedUntil = Date.now() + 900;
   hideCardPreview();
   if (uiState.longPressFired) {
     uiState.longPressFired = false;
@@ -647,8 +635,6 @@ function onMarketCostClick(source, index, event) {
 }
 
 function onBuyMarketCard(source, index, event) {
-  cancelHoverPreview();
-  uiState.hoverSuppressedUntil = Date.now() + 900;
   hideCardPreview();
   if (event) event.stopPropagation();
   const selector = `[data-market-key="${source}-${index}"]`;
@@ -708,22 +694,7 @@ function pulseIfChanged(elId, key, newVal) {
   }
 }
 
-// ================= 卡牌大圖預覽（hover 400ms / 長按） =================
-function startHoverPreview(kind, key) {
-  if (Date.now() < uiState.hoverSuppressedUntil) return;
-  if (kind === 'hand' && uiState.selectedHandUid === Number(key)) return;
-  if ((kind === 'fixed' || kind === 'dynamic') && uiState.selectedMarket && uiState.selectedMarket.source === kind && uiState.selectedMarket.index === Number(key)) return;
-  clearTimeout(uiState.hoverTimer);
-  uiState.hoverTimer = setTimeout(() => {
-    if (Date.now() < uiState.hoverSuppressedUntil) return;
-    showCardPreview(kind, key);
-  }, 400);
-}
-
-function cancelHoverPreview() {
-  clearTimeout(uiState.hoverTimer);
-}
-
+// ================= 卡牌大圖預覽（右鍵 / 長按 / 點擊詳情） =================
 function startLongPressPreview(kind, key) {
   uiState.longPressFired = false;
   clearTimeout(uiState.pressTimer);
@@ -918,8 +889,7 @@ function render() {
   const emptyCount = Math.max(0, maxSlots - game.buildings.length);
   const builtHtml = game.buildings.map(b => `
     <div class="card-building-item ${b.taunt ? 'taunt' : ''}"
-         onmouseenter="startHoverPreview('building', ${b.uid})"
-         onmouseleave="cancelHoverPreview()"
+         oncontextmenu="event.preventDefault(); showCardPreview('building', ${b.uid})"
          ontouchstart="startLongPressPreview('building', ${b.uid})"
          ontouchend="cancelLongPressPreview()"
          ontouchmove="cancelLongPressPreview()"
@@ -948,8 +918,7 @@ function render() {
       const targetable = Boolean(uiState.targetMode);
       return `
         <div class="enemy-card ${highAtk ? 'high-atk' : ''} ${targetable ? 'targetable' : ''}"
-             onmouseenter="startHoverPreview('enemy', ${i})"
-             onmouseleave="cancelHoverPreview()"
+             oncontextmenu="event.preventDefault(); showCardPreview('enemy', ${i})"
              ontouchstart="startLongPressPreview('enemy', ${i})"
              ontouchend="cancelLongPressPreview()"
              ontouchmove="cancelLongPressPreview()"
@@ -991,8 +960,7 @@ function render() {
         <div class="hand-card ${meta.cls} ${isSelected ? 'selected' : ''} ${slotFull ? 'slot-full' : ''}"
              data-hand-uid="${c.uid}"
              onpointerdown="onHandCardPointerDown(${c.uid}, event)"
-             onmouseenter="startHoverPreview('hand', ${c.uid})"
-             onmouseleave="cancelHoverPreview()"
+             oncontextmenu="event.preventDefault(); showCardPreview('hand', ${c.uid})"
              ontouchstart="startLongPressPreview('hand', ${c.uid})"
              ontouchend="cancelLongPressPreview()"
              ontouchmove="cancelLongPressPreview()"
@@ -1036,8 +1004,7 @@ function renderMarketCard(c, source, index) {
   return `
     <div class="market-card ${meta.cls} ${canAfford ? '' : 'unaffordable'} ${isSelected ? 'selected' : ''}"
          data-market-key="${key}"
-         onmouseenter="startHoverPreview('${source}', ${index})"
-         onmouseleave="cancelHoverPreview()"
+         oncontextmenu="event.preventDefault(); showCardPreview('${source}', ${index})"
          ontouchstart="startLongPressPreview('${source}', ${index})"
          ontouchend="cancelLongPressPreview()"
          ontouchmove="cancelLongPressPreview()"
