@@ -24,8 +24,8 @@
 
   --radius-card: 10px;
   --radius-panel: 12px;
-  --font-base: clamp(12px, 1.8vmin, 14px);
-  --hand-card-h: clamp(112px, 19.5dvh, 178px);
+  --font-base: clamp(14px, 1.9vmin, 16px);
+  --hand-card-h: clamp(120px, 20.5dvh, 186px);
   --hand-card-w: calc(var(--hand-card-h) * 5 / 7);
 }
 
@@ -114,7 +114,7 @@ button.end-turn {
     max(6px, env(safe-area-inset-bottom))
     max(8px, env(safe-area-inset-left));
   display: grid;
-  grid-template-rows: minmax(46px, 8dvh) minmax(0, 1fr) minmax(126px, 24dvh);
+  grid-template-rows: minmax(50px, 8.5dvh) minmax(0, 1fr) minmax(134px, 25dvh);
   gap: 8px;
   overflow: hidden;
 }
@@ -943,7 +943,7 @@ body.target-mode .enemy-card.targetable {
 }
 
 .hand-card-key {
-  font-size: 0.65em;
+  font-size: 0.72em;
   color: var(--muted);
   background: rgba(0, 0, 0, 0.32);
   border-radius: 4px;
@@ -953,14 +953,14 @@ body.target-mode .enemy-card.targetable {
 
 .hand-card-title {
   font-weight: 800;
-  font-size: 0.86em;
+  font-size: 0.88em;
   line-height: 1.15;
   text-align: left;
   margin-top: 2px;
 }
 
 .hand-card-tags {
-  font-size: 0.68em;
+  font-size: 0.72em;
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -968,7 +968,7 @@ body.target-mode .enemy-card.targetable {
 }
 
 .hand-card-desc {
-  font-size: 0.72em;
+  font-size: 0.76em;
   color: var(--text);
   line-height: 1.28;
   overflow: hidden;
@@ -995,7 +995,7 @@ body.target-mode .enemy-card.targetable {
   bottom: calc(100% + 6px);
   width: calc(100% + 4px);
   padding: 6px 6px;
-  font-size: 0.78em;
+  font-size: 0.8em;
   border-radius: 7px;
   box-shadow: 0 6px 14px rgba(0, 0, 0, 0.5);
   z-index: 45;
@@ -1017,15 +1017,22 @@ body.target-mode .enemy-card.targetable {
 /* 右側牌庫/棄牌/摧毀計數區 */
 .pile-panel {
   flex: 0 0 auto;
+  height: 100%;
+  max-height: 100%;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   justify-content: center;
   gap: 5px;
   padding-left: 8px;
   border-left: 1px solid var(--border);
+  overflow: hidden;
 }
 
 .pile-chip {
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: 40px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1033,11 +1040,12 @@ body.target-mode .enemy-card.targetable {
   background: var(--panel-elev);
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 4px 9px;
+  padding: 2px 9px;
   color: var(--text);
-  font-size: 0.78em;
+  font-size: 0.82em;
   font-weight: 700;
-  min-width: 82px;
+  min-width: 88px;
+  white-space: nowrap;
 }
 
 .pile-btn {
@@ -1120,7 +1128,7 @@ body.target-mode .enemy-card.targetable {
 .log-box {
   flex: 1 1 auto;
   overflow-y: auto;
-  font-size: 12px;
+  font-size: 0.92em;
   line-height: 1.5;
   background: #101319;
   padding: 8px;
@@ -1421,13 +1429,13 @@ body.target-mode .enemy-card.targetable {
 /* ================= 手機橫向（寬度 < 900px 或高度 < 500px） ================= */
 @media (max-width: 899px), (max-height: 500px) {
   :root {
-    --font-base: clamp(10.5px, 2.7vmin, 13px);
-    --hand-card-h: clamp(82px, 21.5dvh, 118px);
+    --font-base: clamp(12px, 3vmin, 14px);
+    --hand-card-h: clamp(86px, 22.5dvh, 124px);
     --hand-card-w: calc(var(--hand-card-h) * 5 / 7);
   }
 
   .game-shell {
-    grid-template-rows: minmax(44px, 11dvh) minmax(0, 1fr) minmax(88px, 25dvh);
+    grid-template-rows: minmax(46px, 11.5dvh) minmax(0, 1fr) minmax(94px, 26dvh);
     gap: 5px;
     padding:
       max(4px, env(safe-area-inset-top))
@@ -1448,12 +1456,12 @@ body.target-mode .enemy-card.targetable {
 
   .stat {
     padding: 3px 6px;
-    font-size: 0.88em;
+    font-size: 0.9em;
   }
 
   .turn-chip, .world-chip {
     padding: 3px 6px;
-    font-size: 0.78em;
+    font-size: 0.8em;
   }
 
   .icon-btn {
@@ -1465,7 +1473,7 @@ body.target-mode .enemy-card.targetable {
   button.end-turn {
     min-height: 40px;
     padding: 4px 10px;
-    font-size: 0.85em;
+    font-size: 0.88em;
   }
 
   .board {
@@ -1499,7 +1507,7 @@ body.target-mode .enemy-card.targetable {
   .enemy-actions button {
     min-height: 30px;
     padding: 3px 2px;
-    font-size: 0.75em;
+    font-size: 0.78em;
   }
 
   /* 手機橫向：底部手牌適度重疊（手牌多於 6 張時加深至約 40%） */
@@ -1535,15 +1543,15 @@ body.target-mode .enemy-card.targetable {
   }
 
   .hand-card-title {
-    font-size: 0.78em;
+    font-size: 0.8em;
   }
 
   .hand-card-tags {
-    font-size: 0.62em;
+    font-size: 0.66em;
   }
 
   .hand-card-desc {
-    font-size: 0.65em;
+    font-size: 0.68em;
     -webkit-line-clamp: 3;
   }
 
@@ -1556,7 +1564,7 @@ body.target-mode .enemy-card.targetable {
     bottom: calc(100% + 5px);
     min-height: 28px;
     padding: 4px 4px;
-    font-size: 0.72em;
+    font-size: 0.75em;
   }
 
   .pile-panel {
@@ -1565,9 +1573,9 @@ body.target-mode .enemy-card.targetable {
   }
 
   .pile-chip {
-    min-width: 62px;
-    padding: 2px 6px;
-    font-size: 0.72em;
+    min-width: 68px;
+    padding: 1px 6px;
+    font-size: 0.76em;
   }
 }
 
@@ -1576,9 +1584,11 @@ body.target-mode .enemy-card.targetable {
   .end-turn,
   .market-expand-actions button,
   .hand-card-play,
-  .pile-btn,
   .enemy-actions button {
     min-height: 36px;
+  }
+  .pile-btn {
+    min-height: 0;
   }
   button.end-turn {
     min-width: 44px;
