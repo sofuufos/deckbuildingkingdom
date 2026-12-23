@@ -114,13 +114,19 @@ button.end-turn {
     max(6px, env(safe-area-inset-bottom))
     max(8px, env(safe-area-inset-left));
   display: grid;
+  grid-template-columns: minmax(0, 26fr) minmax(0, 52fr) minmax(0, 22fr);
   grid-template-rows: minmax(50px, 8.5dvh) minmax(0, 1fr) minmax(134px, 25dvh);
+  grid-template-areas:
+    "topbar topbar topbar"
+    "market center buildings"
+    "market hand   hand";
   gap: 8px;
   overflow: hidden;
 }
 
 /* ================= 頂部狀態列 ================= */
 .topbar {
+  grid-area: topbar;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: var(--radius-panel);
@@ -273,15 +279,13 @@ button.end-turn {
   justify-content: center;
 }
 
-/* ================= 中央三欄（20% / 52% / 28%） ================= */
+/* ================= 中央三欄（市場左 / 主戰場中 / 建築右） ================= */
 .board {
-  display: grid;
-  grid-template-columns: minmax(0, 20fr) minmax(0, 52fr) minmax(0, 28fr);
-  gap: 8px;
-  min-height: 0;
-  min-width: 0;
-  overflow: hidden;
+  display: contents;
 }
+
+.col-market { grid-area: market; }
+.col-buildings { grid-area: buildings; }
 
 .panel {
   background: var(--panel);
@@ -435,6 +439,7 @@ button.end-turn {
 
 /* ================= 中央：主戰場 ================= */
 .col-center {
+  grid-area: center;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -596,8 +601,8 @@ button.end-turn {
 }
 
 /* 選目標模式 */
-body.target-mode .col-left,
-body.target-mode .col-right,
+body.target-mode .col-market,
+body.target-mode .col-buildings,
 body.target-mode .hand-dock,
 body.target-mode .battle-notice-wrap {
   opacity: 0.42;
@@ -827,8 +832,9 @@ body.target-mode .enemy-card.targetable {
   flex: 0 0 auto;
 }
 
-/* ================= 底部手牌區（高約 24%） ================= */
+/* ================= 底部手牌區（中央+右側） ================= */
 .hand-dock {
+  grid-area: hand;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: var(--radius-panel);
@@ -1015,17 +1021,24 @@ body.target-mode .enemy-card.targetable {
   overflow-y: auto;
 }
 
-.hand-card-play {
+.hand-card-actions {
   position: absolute;
-  left: -2px;
-  right: -2px;
+  left: 50%;
   bottom: calc(100% + 6px);
-  width: calc(100% + 4px);
-  padding: 6px 6px;
-  font-size: 0.8em;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  z-index: 45;
+}
+
+.hand-card-play,
+.hand-card-detail {
+  padding: 6px 9px;
+  font-size: 0.78em;
   border-radius: 7px;
   box-shadow: 0 6px 14px rgba(0, 0, 0, 0.5);
-  z-index: 45;
   white-space: nowrap;
 }
 
@@ -1462,6 +1475,7 @@ body.target-mode .enemy-card.targetable {
   }
 
   .game-shell {
+    grid-template-columns: minmax(0, 26fr) minmax(0, 52fr) minmax(0, 22fr);
     grid-template-rows: minmax(46px, 11.5dvh) minmax(0, 1fr) minmax(94px, 26dvh);
     gap: 5px;
     padding:
@@ -1501,11 +1515,6 @@ body.target-mode .enemy-card.targetable {
     min-height: 40px;
     padding: 4px 10px;
     font-size: 0.88em;
-  }
-
-  .board {
-    grid-template-columns: minmax(0, 20fr) minmax(0, 52fr) minmax(0, 28fr);
-    gap: 5px;
   }
 
   .panel {
@@ -1587,11 +1596,15 @@ body.target-mode .enemy-card.targetable {
     margin-inline: 8px;
   }
 
-  .hand-card-play {
+  .hand-card-actions {
     bottom: calc(100% + 5px);
+  }
+
+  .hand-card-play,
+  .hand-card-detail {
     min-height: 28px;
-    padding: 4px 4px;
-    font-size: 0.75em;
+    padding: 4px 7px;
+    font-size: 0.74em;
   }
 
   .pile-panel {
@@ -1611,6 +1624,7 @@ body.target-mode .enemy-card.targetable {
   .end-turn,
   .market-expand-actions button,
   .hand-card-play,
+  .hand-card-detail,
   .enemy-actions button {
     min-height: 36px;
   }

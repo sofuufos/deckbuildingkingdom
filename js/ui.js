@@ -479,7 +479,7 @@ function onHandCardPointerDown(uid, event) {
         const rect = drag.el.getBoundingClientRect();
         const ghost = drag.el.cloneNode(true);
         // 移除複製節點上的內嵌按鈕與事件屬性
-        ghost.querySelectorAll('.hand-card-play').forEach(b => b.remove());
+        ghost.querySelectorAll('.hand-card-actions, .hand-card-play').forEach(b => b.remove());
         ghost.classList.remove('selected');
         ghost.classList.add('drag-ghost-card');
         ghost.removeAttribute('oncontextmenu');
@@ -977,9 +977,14 @@ function render() {
           </div>
           <div class="hand-card-desc">${escapeHtml(c.desc)}</div>
           ${isSelected ? `
-            <button class="hand-card-play" ${game.gameOver || slotFull ? 'disabled' : ''} onclick="onPlaySelectedCard(${c.uid}, event)">
-              ${btnLabel}
-            </button>
+            <div class="hand-card-actions">
+              <button class="hand-card-play" ${game.gameOver || slotFull ? 'disabled' : ''} onclick="onPlaySelectedCard(${c.uid}, event)">
+                ${btnLabel}
+              </button>
+              <button class="secondary hand-card-detail" onclick="event.stopPropagation(); showCardPreview('hand', ${c.uid})">
+                詳情
+              </button>
+            </div>
           ` : ''}
         </div>
       `;
