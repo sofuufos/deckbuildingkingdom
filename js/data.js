@@ -282,7 +282,7 @@ const ENEMY_DEFS = {
     id: 'wraith', name: '幽魂騎士', type: 'enemy', stage: 2,
     maxHp: 4, atk: 2, rewardGold: 1, rewardFood: 1, rewardHp: 0,
     armor: 1,
-    desc: 'HP 4 / 攻擊 2｜【虛體】武力傷害 -1（最低 1），遠程／魔法無視減免。擊殺 +1 金 1 糧'
+    desc: 'HP 4 / 攻擊 2｜【虛體】每回合首次受到的武力傷害 -1（可降至 0），遠程／魔法無視。擊殺 +1 金 1 糧'
   },
   drake: {
     id: 'drake', name: '幼龍先鋒', type: 'enemy', stage: 2,

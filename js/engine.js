@@ -36,6 +36,7 @@ function spawnEnemy(enemyId, stageLabel) {
     uid: uidCounter++,
     hp: def.maxHp,
     atk: def.atk,
+    armorLeft: def.armor || 0,
     tempAtkDebuff: 0,
     stageLabel: stageLabel || `Stage ${def.stage}`
   };
@@ -241,8 +242,11 @@ function startPlayerTurn() {
   game.food = game.turnEffects.bonusFood || 0;
   game.str = game.turnEffects.bonusStr || 0;
 
-  // 清除敵人上一回合的暫時減攻
-  game.enemies.forEach(e => { e.tempAtkDebuff = 0; });
+  // 清除敵人上一回合的暫時減攻，並重置【虛體】護盾
+  game.enemies.forEach(e => {
+    e.tempAtkDebuff = 0;
+    e.armorLeft = e.armor || 0;
+  });
 
   // 一、建築結算時機：玩家出牌與購買前先結算所有已建造建築
   if (game.turnEffects.buildingsDisabled) {
@@ -364,17 +368,21 @@ function damageEnemy(enemyIdx, dmg, opts = {}) {
   const enemy = game.enemies[enemyIdx];
   if (!enemy) return false;
   let actual = dmg;
-  if (!opts.ignoreArmor && enemy.armor) {
-    actual = Math.max(1, dmg - enemy.armor);
-    if (actual < dmg) {
-      log(`【${enemy.name}】虛體減免：${dmg} → ${actual} 傷害（遠程／魔法可無視）。`, 'log-warn');
+  if (!opts.ignoreArmor && enemy.armorLeft > 0) {
+    const blocked = Math.min(enemy.armorLeft, dmg);
+    enemy.armorLeft -= blocked;
+    actual = dmg - blocked;
+    if (blocked > 0) {
+      log(`【${enemy.name}】虛體護盾抵消 ${blocked} 點武力傷害（實際 ${actual} 傷害；本回合護盾剩餘 ${enemy.armorLeft}）。`, 'log-warn');
     }
   }
   enemy.hp -= actual;
   if (typeof triggerEnemyHitFx === 'function') {
     triggerEnemyHitFx(enemy.uid, actual, enemy.hp <= 0, enemy);
   }
-  log(`${opts.sourceName ? `${opts.sourceName} ` : ''}對【${enemy.name}】造成 ${actual} 點傷害（剩餘 HP: ${Math.max(0, enemy.hp)}）。`);
+  if (actual > 0) {
+    log(`${opts.sourceName ? `${opts.sourceName} ` : ''}對【${enemy.name}】造成 ${actual} 點傷害（剩餘 HP: ${Math.max(0, enemy.hp)}）。`);
+  }
   if (enemy.hp <= 0) {
     game.enemies.splice(enemyIdx, 1);
     game.stats.enemiesKilled += 1;

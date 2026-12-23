@@ -911,6 +911,33 @@ body.target-mode .enemy-card.targetable {
   color: #ff9aa2;
 }
 
+.market-footer-meta {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 1px;
+}
+
+.market-tags {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 3px;
+}
+
+.market-tag-pill {
+  font-size: 0.68em;
+  color: var(--muted);
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 99px;
+  padding: 0 5px;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
 .market-expand-actions {
   display: flex;
   align-items: center;

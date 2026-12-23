@@ -14,7 +14,7 @@ const KEYWORD_DEFS = {
   '經濟': '經濟建築在建造當下與每回合開始皆會產出，並強化王國市集與黃金商隊。',
   '魔法': '無視敵人【虛體】減免，並受大法師梅林與奧術聖所加成。',
   '遠程': '無視敵人【虛體】減免。',
-  '虛體': '一般武力傷害 -1（最低 1），遠程與魔法傷害無視此減免。',
+  '虛體': '每回合首次受到的武力傷害 -1（可降至 0，遠程與魔法無視此護盾）。',
   '拆建築': '無嘲諷建築時會優先攻擊非嘲諷建築，並造成 +1 額外傷害。',
   '蝕人口': '命中城堡時永久削減 30 人口（最低 100），可能導致建築格縮減。',
   '龍壓': '深淵魔龍每存活一回合攻擊 +1，並對城堡造成 1 穿透灼燒（無視嘲諷）。',
@@ -155,7 +155,7 @@ function triggerEnemyHitFx(enemyUid, dmg, killed, enemy) {
   el.classList.remove('enemy-hit');
   void el.offsetWidth;
   el.classList.add('enemy-hit');
-  spawnFloatingTextAtRect(rect, `-${dmg}`, 'dmg');
+  spawnFloatingTextAtRect(rect, dmg > 0 ? `-${dmg}` : '格擋', dmg > 0 ? 'dmg' : 'dmg-bld');
   if (killed) {
     spawnDeathGhost(el, 'enemy-die');
     const rewards = [];
@@ -1145,7 +1145,7 @@ const RESOURCE_INFO = {
     title: '武力',
     carry: '不跨回合保留（歸零）',
     carryColor: 'var(--str)',
-    desc: '用於攻擊場上敵人。回合結束時未用完的武力會全部歸零，不會保留到下回合。對具備【虛體】的敵人傷害 -1（最低 1），遠程與魔法傷害無視減免。'
+    desc: '用於攻擊場上敵人。回合結束時未用完的武力會全部歸零，不會保留到下回合。對具備【虛體】的敵人，每回合首次武力傷害會被抵消 1 點（可降至 0），遠程與魔法傷害無視護盾。'
   },
   pop: {
     icon: '👥',
@@ -1348,8 +1348,9 @@ function render() {
       const traits = [];
       if (e.targetPref === 'building') traits.push('拆建築');
       if (e.popDamageOnCastle) traits.push('蝕人口');
-      if (e.armor) traits.push('虛體');
+      if (e.armor) traits.push(e.armorLeft > 0 ? `虛體(${e.armorLeft})` : '虛體(破)');
       if (e.isDragon) traits.push('龍壓');
+      const killCost = e.hp + (e.armorLeft || 0);
       return `
         <div class="enemy-card ${highAtk ? 'high-atk' : ''} ${targetable ? 'targetable' : ''}"
              data-enemy-uid="${e.uid}"
@@ -1375,7 +1376,7 @@ function render() {
           <div class="enemy-hp-bar"><div class="enemy-hp-fill" style="width:${hpBarPct}%"></div></div>
           <div class="enemy-actions">
             <button class="danger" ${game.str < 1 || game.gameOver || targetable ? 'disabled' : ''} onclick="attackEnemyWithStr(${i}, 1)">打 1</button>
-            <button class="danger" ${game.str < (e.hp + (e.armor || 0)) || game.gameOver || targetable ? 'disabled' : ''} onclick="attackEnemyWithStr(${i}, ${e.hp + (e.armor || 0)})">擊殺(${e.hp + (e.armor || 0)})</button>
+            <button class="danger" ${game.str < killCost || game.gameOver || targetable ? 'disabled' : ''} onclick="attackEnemyWithStr(${i}, ${killCost})">擊殺(${killCost})</button>
           </div>
         </div>
       `;
@@ -1446,6 +1447,9 @@ function renderMarketCard(c, source, index) {
   const refreshCost = getMarketRefreshCost();
   const canRefresh = source === 'dynamic' && !game.gameOver && (refreshCost === 0 || game.gold >= refreshCost || game.food >= refreshCost);
   const refreshLabel = refreshCost === 0 ? '免費換' : `換(${refreshCost})`;
+  const tagsHtml = (c.tags && c.tags.length)
+    ? c.tags.map(t => `<span class="market-tag-pill">${escapeHtml(t)}</span>`).join('')
+    : '';
 
   return `
     <div class="market-card ${meta.cls} ${canAfford ? '' : 'unaffordable'} ${isSelected ? 'selected' : ''}"
@@ -1466,7 +1470,10 @@ function renderMarketCard(c, source, index) {
         </div>
       </div>
       <div class="market-desc">${escapeHtml(c.desc)}</div>
-      ${(!canAfford && shortage) ? `<div class="market-shortage">${shortage}</div>` : ''}
+      <div class="market-footer-meta">
+        ${(!canAfford && shortage) ? `<div class="market-shortage">${shortage}</div>` : '<span></span>'}
+        ${tagsHtml ? `<div class="market-tags">${tagsHtml}</div>` : ''}
+      </div>
       ${isSelected ? `
         <div class="market-expand-actions">
           <button ${canAfford ? '' : 'disabled'} onclick="onBuyMarketCard('${source}', ${index}, event)">
