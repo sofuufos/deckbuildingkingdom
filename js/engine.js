@@ -55,8 +55,11 @@ function buildWorldDeck() {
   const stage2 = shuffle([...stage2Enemies, ...stage2Events]);
 
   const stage3Events = pickRandom(EVENT_POOLS[3], 2).map(e => ({ ...e, stageLabel: 'Stage 3' }));
-  const stage3Enemies = ['dragon', 'orc', 'siege', 'wraith'].map(id => ({ ...ENEMY_DEFS[id], stageLabel: 'Stage 3' }));
-  const stage3 = shuffle([...stage3Enemies, ...stage3Events]);
+  const stage3OtherEnemies = ['orc', 'siege', 'wraith'].map(id => ({ ...ENEMY_DEFS[id], stageLabel: 'Stage 3' }));
+  const dragonCard = { ...ENEMY_DEFS.dragon, stageLabel: 'Stage 3' };
+  const stage3Rest = shuffle([...stage3OtherEnemies, ...stage3Events]);
+  // pop() 從尾端取，所以把深淵魔龍固定放在 Stage 3 最先翻出的位置（陣列尾端）
+  const stage3 = [...stage3Rest, dragonCard];
 
   // pop() 從尾端取，所以把 Stage 1 放最後
   return [...stage3, ...stage2, ...stage1];
@@ -87,8 +90,8 @@ function initGame() {
 
   game = {
     turn: 1,
-    hp: 32,
-    maxHp: 32,
+    hp: 28,
+    maxHp: 28,
     basePop: 200,
     gold: 0,
     food: 0,
@@ -523,9 +526,10 @@ function applySingleEnemyAttack(enemy, effAtk, target) {
 }
 
 function finishWorldTurnAfterAttacks() {
-  if (checkGameEnd()) { render(); return; }
+  // 1. 敵人攻擊結束後，若世界牌庫已空且城堡仍存活 → 正式獲勝！
+  if (checkGameEnd(true)) { render(); return; }
 
-  // 2. 翻開 2 張世界牌庫（若中途城堡血量歸零或牌庫翻空則立即停止）
+  // 2. 翻開 2 張世界牌庫（若中途城堡血量歸零則立即停止）
   for (let i = 0; i < 2; i++) {
     if (game.hp <= 0 || game.worldDeck.length === 0) break;
     const wCard = game.worldDeck.pop();
@@ -538,7 +542,11 @@ function finishWorldTurnAfterAttacks() {
     if (game.hp <= 0) break;
   }
 
-  if (checkGameEnd()) { render(); return; }
+  // 翻完若城堡歸零則敗北；若牌庫翻空但尚有最後一回合敵人攻擊，繼續進入最終回合
+  if (checkGameEnd(false)) { render(); return; }
+  if (game.worldDeck.length === 0) {
+    log('世界牌庫已翻空！撐過最後一次敵人攻擊即可獲勝！', 'log-world');
+  }
 
   // 檢查是否因建築被拆或人口下降導致建築數超過上限
   if (game.buildings.length > getMaxSlots()) {
@@ -577,14 +585,14 @@ function cleanupDestroyedBuildings() {
   game.buildings = game.buildings.filter(b => b.hp > 0);
 }
 
-function checkGameEnd() {
+function checkGameEnd(allowWinOnEmpty = false) {
   if (game.hp <= 0) {
     game.hp = 0;
     game.gameOver = true;
     if (typeof openResultModal === 'function') openResultModal(false);
     return true;
   }
-  if (game.worldDeck.length === 0) {
+  if (allowWinOnEmpty && game.worldDeck.length === 0) {
     game.gameOver = true;
     if (typeof openResultModal === 'function') openResultModal(true);
     return true;

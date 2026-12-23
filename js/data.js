@@ -22,13 +22,9 @@ const CARD_DEFS = {
   },
   merchant: {
     id: 'merchant', name: '流動商販', type: 'action', tags: ['國民', '商業'],
-    costGold: 0, costFood: 2, desc: '+2 金幣；若場上有「經濟」建築，額外 +2 武力',
+    costGold: 0, costFood: 2, desc: '+2 金幣',
     play(g) {
       g.gold += 2;
-      if (g.buildings.some(b => b.tags.includes('經濟'))) {
-        g.str += 2;
-        log('流動商販：商路護衛連動 +2 武力。', 'log-good');
-      }
     }
   },
 
@@ -63,11 +59,11 @@ const CARD_DEFS = {
   palisade: {
     id: 'palisade', name: '木柵欄', type: 'building', tags: ['防禦', '堡壘'],
     costGold: 2, costFood: 0, maxHp: 7, taunt: true, bonusPop: 0,
-    desc: '【嘲諷】耐久 7。建造時與回合開始：回復城堡 1 HP（保護其他建築與城堡）。',
-    onTurnStart(g) {
-      if (g.hp < g.maxHp) {
-        g.hp = Math.min(g.maxHp, g.hp + 1);
-        log('木柵欄：加固防線，城堡回復 1 HP。', 'log-good');
+    desc: '【嘲諷】耐久 7。建造時：回復城堡 2 HP（保護其他建築與城堡）。',
+    onTurnStart(g, ctx) {
+      if (ctx && ctx.onBuild && g.hp < g.maxHp) {
+        g.hp = Math.min(g.maxHp, g.hp + 2);
+        log('木柵欄：構築防線，城堡回復 2 HP。', 'log-good');
       }
     }
   },
@@ -110,25 +106,25 @@ const CARD_DEFS = {
   market_b: {
     id: 'market_b', name: '王國市集', type: 'building', tags: ['經濟', '商業'],
     costGold: 2, costFood: 1, maxHp: 5, taunt: false, bonusPop: 0,
-    desc: '耐久 5。建造時與回合開始：+2 金幣；每有 1 座其他「經濟」建築，額外 +1 金幣，並 +1 武力（武力上限 +2）。',
+    desc: '耐久 5。建造時與回合開始：+2 金幣、+1 武力；每有 1 座其他「經濟」建築，額外 +1 金幣、+1 武力。',
     onTurnStart(g, ctx) {
       const otherEco = g.buildings.filter(b => b !== (ctx && ctx.building) && b.tags.includes('經濟')).length;
       const gain = 2 + otherEco;
-      const strBonus = Math.min(2, otherEco);
+      const strBonus = 1 + otherEco;
       g.gold += gain;
       g.str += strBonus;
-      log(`王國市集：+${gain} 金幣${otherEco > 0 ? `、+${strBonus} 武力（經濟連動）` : ''}`, 'log-good');
+      log(`王國市集：+${gain} 金幣、+${strBonus} 武力${otherEco > 0 ? '（經濟連動）' : ''}`, 'log-good');
     }
   },
   town: {
     id: 'town', name: '繁榮小鎮', type: 'building', tags: ['民生', '經濟'],
     costGold: 2, costFood: 1, maxHp: 6, taunt: false, bonusPop: 100,
-    desc: '耐久 6。在場時 +100 人口；建造時與回合開始：+1 金幣、+1 糧食、回復城堡 2 HP。',
+    desc: '耐久 6。在場時 +100 人口；建造時與回合開始：+1 金幣、+1 糧食、回復城堡 1 HP。',
     onTurnStart(g) {
       g.gold += 1;
       g.food += 1;
-      g.hp = Math.min(g.maxHp, g.hp + 2);
-      log('繁榮小鎮：+1 金幣、+1 糧食、城堡 +2 HP', 'log-good');
+      g.hp = Math.min(g.maxHp, g.hp + 1);
+      log('繁榮小鎮：+1 金幣、+1 糧食、城堡 +1 HP', 'log-good');
     }
   },
   recruit: {
@@ -144,7 +140,7 @@ const CARD_DEFS = {
   },
   caravan: {
     id: 'caravan', name: '黃金商隊', type: 'action', tags: ['商業', '經濟'],
-    costGold: 3, costFood: 0, desc: '+2 金幣，抽 1 張牌；若場上有 2 座以上「經濟」建築，額外 +4 武力並回復城堡 3 HP。',
+    costGold: 2, costFood: 1, desc: '+2 金幣，抽 1 張牌；若場上有 2 座以上「經濟」建築，額外 +4 武力並回復城堡 3 HP。',
     play(g) {
       g.gold += 2;
       const ecoCount = g.buildings.filter(b => b.tags.includes('經濟')).length;
@@ -217,12 +213,13 @@ const CARD_DEFS = {
   },
   blueprint: {
     id: 'blueprint', name: '補強藍圖', type: 'action', tags: ['物品', '控制'],
-    costGold: 2, costFood: 0, desc: '回復場上所有建築 3 耐久度，抽 1 張牌；若場上有「控制／魔法」建築，額外 +1 金幣。',
+    costGold: 2, costFood: 0, desc: '回復場上所有建築 3 耐久度，+1 武力，抽 1 張牌；若場上有「控制／魔法」建築，額外 +1 金幣。',
     play(g) {
       g.buildings.forEach(b => { b.hp = Math.min(b.maxHp, b.hp + 3); });
+      g.str += 1;
       const hasCtrl = g.buildings.some(b => b.tags.includes('控制') || b.tags.includes('魔法'));
       if (hasCtrl) g.gold += 1;
-      log(`補強藍圖：所有建築回復 3 耐久${hasCtrl ? '，奧術連動 +1 金幣' : ''}。`, 'log-good');
+      log(`補強藍圖：所有建築回復 3 耐久、+1 武力${hasCtrl ? '，奧術連動 +1 金幣' : ''}。`, 'log-good');
       drawCards(1);
     }
   },
@@ -231,11 +228,11 @@ const CARD_DEFS = {
   harvest: {
     id: 'harvest', name: '大豐收', type: 'situation', tags: ['時局'],
     costGold: 2, costFood: 0,
-    desc: '【時局】抽到時強制打出：+3 糧食，抽 1 張牌。',
+    desc: '【時局】抽到時強制打出：+2 糧食，抽 2 張牌。',
     play(g) {
-      g.food += 3;
-      log('【時局】大豐收發動：+3 糧食，抽 1 張牌！', 'log-good');
-      drawCards(1);
+      g.food += 2;
+      log('【時局】大豐收發動：+2 糧食，抽 2 張牌！', 'log-good');
+      drawCards(2);
     }
   },
   famine: {
@@ -294,9 +291,9 @@ const ENEMY_DEFS = {
   },
   dragon: {
     id: 'dragon', name: '深淵魔龍', type: 'enemy', stage: 3,
-    maxHp: 14, atk: 4, rewardGold: 4, rewardFood: 0, rewardHp: 4,
+    maxHp: 12, atk: 3, rewardGold: 4, rewardFood: 0, rewardHp: 4,
     isDragon: true, dragonBreathDmg: 1,
-    desc: '史詩 HP 14 / 攻擊 4｜【龍壓】每回合結束（即使攻擊降至 0），攻擊仍 +1 並對城堡造成 1 穿透灼燒（無視嘲諷）。擊殺 +4 金、城堡 +4 HP'
+    desc: '史詩 HP 12 / 攻擊 3｜【龍壓】每回合結束（即使攻擊降至 0），攻擊仍 +1 並對城堡造成 1 穿透灼燒（無視嘲諷）。擊殺 +4 金、城堡 +4 HP'
   }
 };
 

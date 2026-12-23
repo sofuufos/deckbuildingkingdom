@@ -1,4 +1,4 @@
-const CACHE_NAME = 'deckbuilding-kingdom-v9';
+const CACHE_NAME = 'deckbuilding-kingdom-v10';
 const CORE_ASSETS = [
   './',
   './index.html',
