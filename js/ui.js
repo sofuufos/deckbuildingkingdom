@@ -42,9 +42,11 @@ function getTypeMeta(type) {
   return TYPE_META[type] || TYPE_META.action;
 }
 
+const GOLD_COIN_SVG = '<svg class="icon-coin" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="8.5" fill="#f0cb72" stroke="#b8862d" stroke-width="1.5"/><circle cx="10" cy="10" r="5.5" fill="none" stroke="#b8862d" stroke-width="1.1"/><rect x="8.8" y="6.8" width="2.4" height="6.4" rx="0.8" fill="#9c6b19"/></svg>';
+
 function formatCostBadges(c) {
   const parts = [];
-  if (c.costGold > 0) parts.push(`<span class="cost-pill gold">🪙${c.costGold}</span>`);
+  if (c.costGold > 0) parts.push(`<span class="cost-pill gold">${GOLD_COIN_SVG}${c.costGold}</span>`);
   if (c.costFood > 0) parts.push(`<span class="cost-pill food">🌾${c.costFood}</span>`);
   return parts.join('') || '<span class="cost-pill">免費</span>';
 }

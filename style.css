@@ -769,7 +769,18 @@ body.target-mode .enemy-card.targetable {
   transform: scale(0.95);
 }
 
+.icon-coin {
+  display: inline-block;
+  width: 1.05em;
+  height: 1.05em;
+  vertical-align: -0.15em;
+  flex: 0 0 auto;
+}
+
 .cost-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   font-size: 0.74em;
   font-weight: 800;
   padding: 1px 6px;
