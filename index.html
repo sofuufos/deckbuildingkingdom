@@ -7,11 +7,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="奇幻王國" />
-  <title>奇幻王國 Deck-Building 原型測試 (v0.1)</title>
+  <title>奇幻王國 Deck-Building 原型測試 (v0.4)</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='24' font-size='24'%3E%F0%9F%8F%B0%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="style.css?v=202612261616" />
+  <link rel="stylesheet" href="style.css?v=202612261658" />
 </head>
 <body>
 
@@ -19,10 +19,10 @@
   <!-- 頂部狀態列（高約 8%） -->
   <header class="topbar">
     <div class="topbar-group topbar-castle">
-      <div class="hp-widget topbar-info-btn" id="res-hp" role="button" tabindex="0" onclick="showResourceInfo('hp')" title="點擊查看城堡 HP 說明">
+      <div class="hp-widget topbar-info-btn" id="res-hp" role="button" tabindex="0" onclick="showResourceInfo('hp')" title="點擊查看城堡 HP 與等級說明">
         <div class="hp-label">
-          <span class="hp-icon" aria-hidden="true">🏰</span>
-          <span class="hp-text"><span id="ui-hp">28</span><span class="hp-max">/28</span></span>
+          <span class="hp-icon" aria-hidden="true">🏰<span class="castle-lv-tag" id="ui-castle-lv">Lv.1</span></span>
+          <span class="hp-text"><span id="ui-hp">28</span><span class="hp-max">/<span id="ui-hp-max">28</span></span></span>
         </div>
         <div class="hp-bar-track" aria-hidden="true">
           <div class="hp-bar-fill" id="ui-hp-bar" style="width:100%;"></div>
@@ -31,11 +31,11 @@
     </div>
 
     <div class="topbar-group topbar-resources" aria-label="資源">
-      <div class="stat c-gold topbar-info-btn" id="res-gold" role="button" tabindex="0" onclick="showResourceInfo('gold')" title="點擊查看金幣說明">
+      <div class="stat c-gold topbar-info-btn" id="res-gold" role="button" tabindex="0" onclick="showResourceInfo('gold')" title="點擊查看金幣說明（跨回合保留）">
         <span class="stat-icon" aria-hidden="true"><svg class="icon-coin" viewBox="0 0 20 20" width="16" height="16"><circle cx="10" cy="10" r="8.5" fill="#f0cb72" stroke="#b8862d" stroke-width="1.5"/><circle cx="10" cy="10" r="5.5" fill="none" stroke="#b8862d" stroke-width="1.1"/><rect x="8.8" y="6.8" width="2.4" height="6.4" rx="0.8" fill="#9c6b19"/></svg></span>
         <span class="stat-value" id="ui-gold">0</span>
       </div>
-      <div class="stat c-food topbar-info-btn" id="res-food" role="button" tabindex="0" onclick="showResourceInfo('food')" title="點擊查看糧食說明">
+      <div class="stat c-food topbar-info-btn" id="res-food" role="button" tabindex="0" onclick="showResourceInfo('food')" title="點擊查看糧食說明（僅透過卡牌轉人口，不儲存）">
         <span class="stat-icon" aria-hidden="true">🌾</span>
         <span class="stat-value" id="ui-food">0</span>
       </div>
@@ -43,10 +43,11 @@
         <span class="stat-icon" aria-hidden="true">⚔️</span>
         <span class="stat-value" id="ui-str">0</span>
       </div>
-      <div class="stat c-pop topbar-info-btn" id="res-pop" role="button" tabindex="0" onclick="showResourceInfo('pop')" title="點擊查看人口與建築格說明">
+      <div class="stat c-pop topbar-info-btn" id="res-pop" role="button" tabindex="0" onclick="showResourceInfo('pop')" title="點擊查看人口上限、徵兵與經濟乘數說明">
         <span class="stat-icon" aria-hidden="true">👥</span>
         <span class="stat-value" id="ui-pop">200</span>
-        <span class="stat-sub">(<span id="ui-slots">0/2</span>)</span>
+        <span class="stat-sub">/<span id="ui-pop-cap">400</span></span>
+        <span class="eco-bonus-pill" id="ui-eco-bonus" title="經濟建築人口乘數">經+1</span>
       </div>
     </div>
 
@@ -62,6 +63,7 @@
     </div>
 
     <div class="topbar-group topbar-actions">
+      <button class="royal-btn" id="btn-royal-shop" onclick="openRoyalShopModal()" title="王室法令：城堡升級／傭兵／遺物">👑 王室</button>
       <button class="icon-btn secondary" id="btn-toggle-log" onclick="toggleLogDrawer()" title="系統紀錄" aria-label="系統紀錄">📜</button>
       <button class="icon-btn secondary" id="btn-restart" onclick="confirmRestart()" title="重新開始" aria-label="重新開始">↻</button>
       <button class="icon-btn secondary" id="btn-fullscreen-landscape" onclick="enterLandscapeFullscreen()" title="全螢幕橫屏" aria-label="全螢幕橫屏">⛶</button>
@@ -79,7 +81,7 @@
       </div>
       <div class="panel-scroll market-scroll">
         <div class="market-group">
-          <div class="section-label">固定市場</div>
+          <div class="section-label">固定市場（3 槽）</div>
           <div class="market-grid" id="ui-fixed-market"></div>
         </div>
         <div class="market-group">
@@ -119,11 +121,12 @@
         <span class="badge" id="ui-slot-badge">0/2 格</span>
       </div>
       <div class="panel-scroll" id="ui-buildings"></div>
+      <div class="relics-bar" id="ui-relics-bar" hidden></div>
       <div class="deck-tags-box" id="ui-deck-tags" role="button" tabindex="0" onclick="openTagStatsModal()" title="點擊查看完整標籤統計排序">
         <div class="deck-tags-title">🏷️ 標籤統計 <span class="deck-tags-hint">全部 ▸</span></div>
         <div class="deck-tags-list" id="ui-deck-tags-list"></div>
       </div>
-      <div class="version-stamp" id="ui-version" title="目前版本戳記">v0.3 · 2026-12-26 16:16</div>
+      <div class="version-stamp" id="ui-version" title="目前版本戳記">v0.4 · 2026-12-26 16:58</div>
     </section>
   </main>
 
@@ -205,9 +208,9 @@
   </div>
 </div>
 
-<script src="js/data.js?v=202612261616"></script>
-<script src="js/engine.js?v=202612261616"></script>
-<script src="js/ui.js?v=202612261616"></script>
+<script src="js/data.js?v=202612261658"></script>
+<script src="js/engine.js?v=202612261658"></script>
+<script src="js/ui.js?v=202612261658"></script>
 <script>
   async function enterLandscapeFullscreen() {
     const el = document.documentElement;

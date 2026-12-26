@@ -10,16 +10,18 @@ const TYPE_META = {
 const KEYWORD_DEFS = {
   '嘲諷': '敵人在世界回合會優先攻擊擁有【嘲諷】的建築（含拆建築敵人），保護城堡與經濟建築。',
   '時局': '抽到時自動觸發；乾旱／飢荒會保留到回合結束才結算。',
-  '軍事': '具備「軍事」標籤的建築可觸發緊急動員、軍械工坊等連動。',
-  '經濟': '經濟建築在建造當下與每回合開始皆會產出，並強化王國市集與黃金商隊。',
+  '軍事': '具備「軍事」標籤的建築可觸發緊急動員、皇家騎士團、軍械工坊等連動。',
+  '經濟': '經濟產金建築（王國市集、繁榮小鎮）會享受當前人口提供的經濟乘數加成。',
+  '徵兵': '打出武力牌時需消耗對應人口；花人口徵兵同時會降低經濟建築的人口乘數。',
+  '精銳': '高階武力牌，需消耗 150–200 人口換取高單卡戰力。',
   '魔法': '無視敵人【虛體】減免，並受大法師梅林與奧術聖所加成。',
   '遠程': '無視敵人【虛體】減免。',
   '虛體': '每回合首次受到的武力傷害 -1（可降至 0，遠程與魔法無視此護盾）。',
   '拆建築': '無嘲諷建築時會優先攻擊非嘲諷建築，並造成 +1 額外傷害。',
-  '蝕人口': '命中城堡時永久削減 30 人口（最低 100），可能導致建築格縮減。',
+  '蝕人口': '命中城堡時減少 50 人口（最低 0），會降低經濟乘數與徵兵額度。',
   '龍壓': '深淵魔龍每存活一回合攻擊 +1，並對城堡造成 1 穿透灼燒（無視嘲諷）。',
   '摧毀': '將卡牌永久移出本局遊戲，精簡牌庫提高抽牌品質。',
-  '人口': '每 100 人口提供 1 個建築格上限（向下取整）。'
+  '人口': '跨回合保留（有上限）。用於武力牌徵兵消耗，並為經濟建築提供 +0～+3 金幣乘數（遺物可達 +4）。'
 };
 
 let uiState = {
@@ -56,17 +58,16 @@ const GOLD_COIN_SVG = '<svg class="icon-coin" viewBox="0 0 20 20" width="14" hei
 
 function formatCostBadges(c, effCost = null) {
   const gold = effCost ? effCost.gold : (c.costGold || 0);
-  const food = effCost ? effCost.food : (c.costFood || 0);
   const baseGold = c.costGold || 0;
-  const baseFood = c.costFood || 0;
+  const popCost = typeof getEffectivePopCost === 'function' ? getEffectivePopCost(c) : (c.costPop || 0);
   const parts = [];
   if (gold > 0) {
     const cls = gold > baseGold ? 'cost-up' : (gold < baseGold ? 'cost-down' : '');
     parts.push(`<span class="cost-pill gold ${cls}">${GOLD_COIN_SVG}${gold}</span>`);
   }
-  if (food > 0) {
-    const cls = food > baseFood ? 'cost-up' : (food < baseFood ? 'cost-down' : '');
-    parts.push(`<span class="cost-pill food ${cls}">🌾${food}</span>`);
+  if (popCost > 0) {
+    const reduced = popCost < (c.costPop || 0);
+    parts.push(`<span class="cost-pill pop ${reduced ? 'cost-down' : ''}" title="打出時徵兵消耗人口">👥${popCost}</span>`);
   }
   return parts.join('') || '<span class="cost-pill">免費</span>';
 }
@@ -76,10 +77,8 @@ function getShortageText(c) {
     const chk = canBuyMarketCard(c);
     return chk.ok ? '' : chk.reason;
   }
-  const lack = [];
-  if (game.gold < c.costGold) lack.push(`${c.costGold - game.gold} 金幣`);
-  if (game.food < c.costFood) lack.push(`${c.costFood - game.food} 糧食`);
-  return lack.length ? `缺 ${lack.join('、')}` : '';
+  if (game.gold < (c.costGold || 0)) return `缺 ${(c.costGold || 0) - game.gold} 金幣`;
+  return '';
 }
 
 function cycleAnimMode() {
@@ -338,13 +337,25 @@ function onModalBackdropClick(e) {
   }
 }
 
-function openTrashModal(excludeUid = null) {
+let pendingTrashCtx = null;
+
+function openTrashModal(opts = null) {
+  const cfg = (typeof opts === 'object' && opts !== null)
+    ? opts
+    : { excludeUid: opts };
+  const excludeUid = cfg.excludeUid ?? null;
+
   const candidates = [
     ...game.hand.map(c => ({ zone: 'hand', card: c })),
     ...game.discard.map(c => ({ zone: 'discard', card: c }))
   ].filter(({ card }) => excludeUid === null || card.uid !== excludeUid);
-  if (candidates.length === 0) return;
 
+  if (candidates.length === 0) {
+    if (typeof cfg.onSkip === 'function') cfg.onSkip();
+    return;
+  }
+
+  pendingTrashCtx = cfg;
   const actionsEl = document.getElementById('ui-modal-actions');
   actionsEl.dataset.dismissible = 'false';
 
@@ -354,7 +365,7 @@ function openTrashModal(excludeUid = null) {
       <div class="modal-card ${meta.cls}">
         <div>
           <div style="font-weight:800;font-size:0.9em;">${meta.icon} ${escapeHtml(card.name)}</div>
-          <div style="font-size:0.74em;color:var(--muted);margin:2px 0;">${zone === 'hand' ? '手牌' : '棄牌堆'}</div>
+          <div style="font-size:0.74em;color:var(--muted);margin:2px 0;">${zone === 'hand' ? '手牌' : '棄牌堆'}｜${escapeHtml((card.tags || []).join(' / '))}</div>
           <div style="font-size:0.74em;line-height:1.3;">${escapeHtml(card.desc)}</div>
         </div>
         <button class="danger" onclick="confirmTrash('${zone}', ${card.uid})">摧毀</button>
@@ -363,24 +374,169 @@ function openTrashModal(excludeUid = null) {
   }).join('');
 
   openModal(
-    '大法師梅林：選擇摧毀至多 1 張牌',
-    '將選中的牌永久移出本局遊戲（不含本次打出的梅林）。',
+    cfg.title || '選擇摧毀至多 1 張牌',
+    cfg.desc || '將選中的牌永久移出本局遊戲。',
     html,
-    `<button class="secondary" onclick="closeModal()">跳過不摧毀</button>`
+    `<button class="secondary" onclick="skipTrash()">跳過不摧毀</button>`
   );
 }
 
 function confirmTrash(zone, uid) {
+  const ctx = pendingTrashCtx;
+  pendingTrashCtx = null;
   const arr = zone === 'hand' ? game.hand : game.discard;
   const idx = arr.findIndex(c => c.uid === uid);
+  let removed = null;
   if (idx !== -1) {
-    const [removed] = arr.splice(idx, 1);
+    [removed] = arr.splice(idx, 1);
     game.trash.push(removed);
     log(`摧毀了【${removed.name}】。`, 'log-good');
-    if (typeof onTrashCardEffect === 'function') onTrashCardEffect();
   }
   closeModal();
+  if (removed) {
+    if (ctx && typeof ctx.onTrash === 'function') ctx.onTrash(removed);
+    else if (typeof onTrashCardEffect === 'function') onTrashCardEffect();
+  }
   render();
+}
+
+function skipTrash() {
+  const ctx = pendingTrashCtx;
+  pendingTrashCtx = null;
+  closeModal();
+  if (ctx && typeof ctx.onSkip === 'function') ctx.onSkip();
+  render();
+}
+
+let pendingFoodChoice = null;
+
+function openFoodChoiceModal(opts) {
+  pendingFoodChoice = opts;
+  const actionsEl = document.getElementById('ui-modal-actions');
+  actionsEl.dataset.dismissible = 'false';
+
+  const rPop = opts.reserveConsume * opts.perFood;
+  const fPop = opts.fullConsume * opts.perFood;
+  const html = `
+    <div class="modal-card type-building">
+      <div>
+        <div style="font-weight:800;">🛡️ 保留 ${opts.famineNeed} 糧食防飢荒</div>
+        <div style="font-size:0.8em;color:var(--muted);margin-top:4px;">改消耗 ${opts.reserveConsume} 糧食 → 額外 +${rPop} 人口（避免回合結束城堡 -2 HP）</div>
+      </div>
+      <button onclick="resolveFoodChoice(${opts.reserveConsume})">保留防飢荒</button>
+    </div>
+    <div class="modal-card type-action">
+      <div>
+        <div style="font-weight:800;">👥 全部轉為人口</div>
+        <div style="font-size:0.8em;color:var(--muted);margin-top:4px;">消耗 ${opts.fullConsume} 糧食 → 額外 +${fPop} 人口（若不再產糧將承受飢荒）</div>
+      </div>
+      <button class="danger" onclick="resolveFoodChoice(${opts.fullConsume})">全部轉換</button>
+    </div>
+  `;
+  openModal(
+    `${opts.sourceName}：乾旱／飢荒警告`,
+    `本回合尚有 ${opts.famineNeed} 張「乾旱／飢荒」待結算，請決定要保留糧食或全數轉為人口。`,
+    html,
+    ''
+  );
+}
+
+function resolveFoodChoice(amount) {
+  const ctx = pendingFoodChoice;
+  pendingFoodChoice = null;
+  closeModal();
+  if (ctx && typeof ctx.onChoose === 'function') ctx.onChoose(amount);
+}
+
+function openRoyalShopModal() {
+  const actionsEl = document.getElementById('ui-modal-actions');
+  actionsEl.dataset.dismissible = 'true';
+
+  const curLv = game.castleLevel || 1;
+  const curInfo = getCastleInfo(curLv);
+  const pureChk = getCastleUpgradeInfo(false);
+  const popChk = getCastleUpgradeInfo(true);
+
+  let castleHtml = '';
+  if (pureChk.maxed) {
+    castleHtml = `
+      <div class="royal-upgrade-card">
+        <div class="royal-card-title">🏰 城堡：${escapeHtml(curInfo.name)} Lv.${curLv}（已滿級）</div>
+        <div class="royal-card-desc">建築格 ${curInfo.slots} 格｜基礎人口上限 ${curInfo.popCap}｜每回合開始 +1 糧食</div>
+      </div>
+    `;
+  } else {
+    const discountNote = pureChk.discount > 0 ? `<span class="cost-pill cost-down">築城折扣 -${pureChk.discount} 金</span>` : '';
+    castleHtml = `
+      <div class="royal-upgrade-card">
+        <div class="royal-card-head">
+          <div class="royal-card-title">🏰 城堡升級：${escapeHtml(curInfo.name)} Lv.${curLv} → ${escapeHtml(pureChk.info.name)} Lv.${pureChk.nextLevel}</div>
+          ${discountNote}
+        </div>
+        <div class="royal-card-desc">${escapeHtml(pureChk.info.rewardDesc)}</div>
+        <div class="royal-upgrade-btns">
+          <button ${pureChk.canUpgrade ? '' : 'disabled'} onclick="onUpgradeCastleClick(false)">
+            🪙 純金升級（${pureChk.goldCost} 金）${pureChk.canUpgrade ? '' : `｜${pureChk.reason}`}
+          </button>
+          <button class="secondary" ${popChk.canUpgrade ? '' : 'disabled'} onclick="onUpgradeCastleClick(true)">
+            👥 徵工折抵（${popChk.goldCost} 金 + ${popChk.popCost} 人口）${popChk.canUpgrade ? '' : `｜${popChk.reason}`}
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  const renderSink = (s) => {
+    const chk = canBuyGoldSink(s.id);
+    const owned = !s.repeatable && hasRelic(s.id);
+    return `
+      <div class="modal-card ${s.category === 'merc' ? 'type-enemy' : 'type-situation'} ${owned ? 'owned-relic' : ''}">
+        <div>
+          <div class="royal-card-head">
+            <span style="font-weight:800;font-size:0.9em;">${s.icon} ${escapeHtml(s.name)}</span>
+            <span class="cost-pill gold">${GOLD_COIN_SVG}${s.costGold}</span>
+          </div>
+          <div style="font-size:0.74em;line-height:1.35;margin-top:4px;color:var(--muted);">${escapeHtml(s.desc)}</div>
+        </div>
+        <button class="${s.category === 'merc' ? 'danger' : ''}" ${chk.ok ? '' : 'disabled'} onclick="onBuyGoldSinkClick('${s.id}')">
+          ${owned ? '已擁有' : (chk.ok ? (s.category === 'merc' ? '雇傭' : '購買') : chk.reason)}
+        </button>
+      </div>
+    `;
+  };
+
+  const mercsHtml = GOLD_SINKS.filter(s => s.category === 'merc').map(renderSink).join('');
+  const relicsHtml = GOLD_SINKS.filter(s => s.category === 'relic').map(renderSink).join('');
+
+  const html = `
+    <div style="width:100%;display:flex;flex-direction:column;gap:10px;">
+      ${castleHtml}
+      <div class="section-label" style="margin:2px 0 0;">⚔️ 傭兵團（即時戰力，可重複購買）</div>
+      <div class="modal-options royal-grid-2">${mercsHtml}</div>
+      <div class="section-label" style="margin:2px 0 0;">👑 王室遺物（永久強化，限購 1 次）</div>
+      <div class="modal-options royal-grid-3">${relicsHtml}</div>
+    </div>
+  `;
+
+  openModal(
+    `👑 王室法令（持有 ${game.gold} 金幣 / ${game.pop} 人口）`,
+    '跨回合儲存的金幣可用於城堡升級、雇傭兵團與購買永久遺物。',
+    html,
+    `<button class="secondary" onclick="closeModal()">關閉</button>`
+  );
+}
+
+function onUpgradeCastleClick(usePopDiscount) {
+  const ok = upgradeCastle(usePopDiscount);
+  if (ok) openRoyalShopModal();
+}
+
+function onBuyGoldSinkClick(sinkId) {
+  const ok = buyGoldSink(sinkId);
+  if (ok) {
+    if (sinkId.startsWith('merc_')) closeModal();
+    else openRoyalShopModal();
+  }
 }
 
 let pendingTargetOpts = {};
@@ -640,9 +796,14 @@ function onPlaySelectedCard(uid, event) {
     return;
   }
 
+  const popCost = typeof getEffectivePopCost === 'function' ? getEffectivePopCost(card) : (card.costPop || 0);
+  if (card.type === 'action' && popCost > 0 && game.pop < popCost) {
+    return;
+  }
+
   // 火球術在 2 名以上敵人時進入中央戰場選目標模式
   if (card.id === 'fireball' && game.enemies.length > 1) {
-    const dmg = 3 + (game.magicBonus || 0);
+    const dmg = 4 + (game.magicBonus || 0);
     uiState.selectedHandUid = null;
     uiState.targetMode = {
       cardUid: card.uid,
@@ -695,6 +856,10 @@ function onHandCardPointerDown(uid, event) {
   if (!el) return;
 
   const slotFull = card.type === 'building' && game.buildings.length >= getMaxSlots();
+  const popCost = typeof getEffectivePopCost === 'function' ? getEffectivePopCost(card) : (card.costPop || 0);
+  const popLack = card.type === 'action' && popCost > 0 && game.pop < popCost;
+  const blocked = slotFull || popLack;
+  const blockMsg = slotFull ? '建築格已滿，無法建造' : (popLack ? `人口不足（需 ${popCost}）` : '');
   const drag = {
     uid,
     card,
@@ -705,7 +870,8 @@ function onHandCardPointerDown(uid, event) {
     dx: 0,
     dy: 0,
     started: false,
-    slotFull,
+    slotFull: blocked,
+    blockMsg,
     ghost: null,
     hint: null
   };
@@ -752,7 +918,7 @@ function onHandCardPointerDown(uid, event) {
 
         const hint = getOrCreateDragHint();
         if (hint) {
-          hint.textContent = drag.slotFull ? '建築格已滿，無法建造' : '↑ 繼續向上拖曳出牌';
+          hint.textContent = drag.slotFull ? (drag.blockMsg || '無法打出') : '↑ 繼續向上拖曳出牌';
           hint.className = `drag-play-hint visible${drag.slotFull ? ' blocked' : ''}`;
           drag.hint = hint;
         }
@@ -774,7 +940,7 @@ function onHandCardPointerDown(uid, event) {
     }
     if (drag.hint) {
       if (drag.slotFull) {
-        drag.hint.textContent = '建築格已滿，無法建造';
+        drag.hint.textContent = drag.blockMsg || '無法打出';
         drag.hint.className = 'drag-play-hint visible blocked';
       } else if (ready) {
         drag.hint.textContent = drag.card.type === 'building'
@@ -810,7 +976,7 @@ function onHandCardPointerDown(uid, event) {
     if (shouldPlay) {
       if (drag.slotFull) {
         const latestEl = document.getElementById('ui-latest-event');
-        if (latestEl) latestEl.textContent = '建築格已滿，無法建造！';
+        if (latestEl) latestEl.textContent = drag.blockMsg || '無法打出！';
       } else {
         onPlaySelectedCard(drag.uid);
       }
@@ -1121,38 +1287,38 @@ document.addEventListener('keydown', (e) => {
 const RESOURCE_INFO = {
   hp: {
     icon: '🏰',
-    title: '城堡生命值（HP）',
+    title: '城堡生命值與等級',
     carry: '跨回合持續保留',
     carryColor: 'var(--food)',
-    desc: '城堡初始與上限為 28 HP。歸零即戰敗；翻空世界牌庫並撐過第 10 回合敵人攻擊即獲勝。木柵欄（建造時）、繁榮小鎮、黃金商隊、奧術聖所等可回復 HP。'
+    desc: '城堡等級決定建築格上限與基礎人口上限：Lv.1 石堡（2 格／400 人）→ Lv.2 要塞（3 格／600 人，15 金或 10 金+100 人）→ Lv.3 王都（4 格／800 人，24 金或 19 金+100 人，每回合 +1 糧）。可於右上方「👑 王室」按鈕升級。'
   },
   gold: {
     icon: '🪙',
     title: '金幣',
-    carry: '不跨回合保留（歸零）',
-    carryColor: 'var(--str)',
-    desc: '用於購買市場卡牌與刷新動態市場。回合結束時未用完的金幣會全部歸零，不會保留到下回合。'
+    carry: '跨回合保留',
+    carryColor: 'var(--gold)',
+    desc: '金幣可跨回合累積儲存。除了購買與刷新市場卡牌（市場僅收金幣），也可前往右上方「👑 王室」用於升級城堡（15/24 金）、雇傭傭兵團（16/22 金）與購買永久遺物（18–20 金）。'
   },
   food: {
     icon: '🌾',
     title: '糧食',
     carry: '不跨回合保留（歸零）',
     carryColor: 'var(--str)',
-    desc: '用於購買市場卡牌、刷新動態市場（金幣不足時），以及在回合結束時化解「乾旱／飢荒」（扣 1 糧食，否則城堡 -2 HP）。回合結束時未用完的糧食會全部歸零，不會保留到下回合。'
+    desc: '原料資源，不進市場買賣、無維持費。只能透過卡牌效果（如拓荒民團、屯田官、徵募流民）轉為人口，或在回合結束化解「乾旱／飢荒」。未消耗的糧食於回合結束歸零。'
   },
   str: {
     icon: '⚔️',
     title: '武力',
     carry: '不跨回合保留（歸零）',
     carryColor: 'var(--str)',
-    desc: '用於攻擊場上敵人。回合結束時未用完的武力會全部歸零，不會保留到下回合。對具備【虛體】的敵人，每回合首次武力傷害會被抵消 1 點（可降至 0），遠程與魔法傷害無視護盾。'
+    desc: '用於攻擊場上敵人。回合結束時未用完的武力歸零。對具備【虛體】的敵人，每回合首次武力傷害 -1（遠程與魔法無視）。'
   },
   pop: {
     icon: '👥',
-    title: '人口與建築格',
-    carry: '永久狀態（不歸零）',
+    title: '人口與經濟乘數',
+    carry: '跨回合保留（受上限限制）',
     carryColor: 'var(--pop)',
-    desc: '每 100 人口提供 1 個建築格上限（向下取整），括號內為「已建／上限」。部分敵人【蝕人口】命中城堡時會永久削減基礎人口（最低 100）；人口下降導致超出上限時需拆除建築。'
+    desc: '兩大用途：① 打出武力牌時消耗人口（徵兵：普通 50／英雄 75／精銳 150–200）。② 為純經濟產金建築（王國市集、繁榮小鎮）提供金幣乘數：0–99 → +0｜100–299 → +1｜300–499 → +2｜500+ → +3（持有「黃金冠冕」於 700+ 解鎖 +4）。花人口徵兵會同時降低乘數，形成軍經取捨！'
   }
 };
 
@@ -1241,6 +1407,8 @@ function openTagStatsModal() {
 function render() {
   const maxSlots = getMaxSlots();
   const pop = getEffectivePop();
+  const popCap = getPopCap();
+  const ecoBonus = getEcoBonus();
 
   // 狀態列數值
   document.getElementById('ui-turn').textContent = game.turn;
@@ -1248,18 +1416,53 @@ function render() {
   const topWorld = game.worldDeck[game.worldDeck.length - 1];
   document.getElementById('ui-world-stage').textContent = topWorld ? topWorld.stageLabel : '已清空';
 
+  const lvEl = document.getElementById('ui-castle-lv');
+  if (lvEl) lvEl.textContent = `Lv.${game.castleLevel || 1}`;
   document.getElementById('ui-hp').textContent = game.hp;
+  const hpMaxEl = document.getElementById('ui-hp-max');
+  if (hpMaxEl) hpMaxEl.textContent = game.maxHp;
   const hpPct = Math.max(0, Math.min(100, (game.hp / game.maxHp) * 100));
   const hpBar = document.getElementById('ui-hp-bar');
   hpBar.style.width = `${hpPct}%`;
   hpBar.classList.toggle('low', game.hp <= 10);
 
   document.getElementById('ui-pop').textContent = pop;
-  document.getElementById('ui-slots').textContent = `${game.buildings.length}/${maxSlots}`;
+  const popCapEl = document.getElementById('ui-pop-cap');
+  if (popCapEl) popCapEl.textContent = popCap;
+  const ecoEl = document.getElementById('ui-eco-bonus');
+  if (ecoEl) {
+    ecoEl.textContent = `經+${ecoBonus}`;
+    ecoEl.classList.toggle('zero', ecoBonus === 0);
+  }
+  const slotEl = document.getElementById('ui-slots');
+  if (slotEl) slotEl.textContent = `${game.buildings.length}/${maxSlots}`;
   document.getElementById('ui-slot-badge').textContent = `${game.buildings.length}/${maxSlots} 格`;
   document.getElementById('ui-gold').textContent = game.gold;
   document.getElementById('ui-food').textContent = game.food;
   document.getElementById('ui-str').textContent = game.str;
+
+  // 王室法令按鈕：若目前買得起任一升級／傭兵／遺物則高亮提示
+  const royalBtn = document.getElementById('btn-royal-shop');
+  if (royalBtn) {
+    const canAnyUpgrade = getCastleUpgradeInfo(false).canUpgrade || getCastleUpgradeInfo(true).canUpgrade;
+    const canAnySink = GOLD_SINKS.some(s => canBuyGoldSink(s.id).ok);
+    royalBtn.classList.toggle('ready', canAnyUpgrade || canAnySink);
+  }
+
+  // 遺物列顯示
+  const relicsBar = document.getElementById('ui-relics-bar');
+  if (relicsBar) {
+    const owned = GOLD_SINKS.filter(s => s.category === 'relic' && hasRelic(s.id));
+    if (owned.length === 0) {
+      relicsBar.hidden = true;
+      relicsBar.innerHTML = '';
+    } else {
+      relicsBar.hidden = false;
+      relicsBar.innerHTML = owned.map(r =>
+        `<span class="relic-chip" title="${escapeHtml(r.desc)}">${r.icon} ${escapeHtml(r.name)}</span>`
+      ).join('');
+    }
+  }
 
   renderDeckTagStats();
 
@@ -1367,9 +1570,15 @@ function render() {
       const meta = getTypeMeta(c.type);
       const isSelected = uiState.selectedHandUid === c.uid;
       const slotFull = c.type === 'building' && game.buildings.length >= maxSlots;
-      const btnLabel = slotFull ? '建築格已滿' : (c.type === 'building' ? '建造' : '打出');
+      const popCost = typeof getEffectivePopCost === 'function' ? getEffectivePopCost(c) : (c.costPop || 0);
+      const popLack = c.type === 'action' && popCost > 0 && game.pop < popCost;
+      const blocked = slotFull || popLack;
+      const btnLabel = slotFull ? '建築格已滿' : (popLack ? `缺 ${popCost - game.pop} 人` : (c.type === 'building' ? '建造' : '打出'));
+      const levyBadge = popCost > 0
+        ? `<span class="hand-levy-pill ${popLack ? 'lack' : ''} ${popCost < (c.costPop || 0) ? 'cost-down' : ''}" title="徵兵消耗人口">👥${popCost}</span>`
+        : '';
       return `
-        <div class="hand-card ${meta.cls} ${isSelected ? 'selected' : ''} ${slotFull ? 'slot-full' : ''}"
+        <div class="hand-card ${meta.cls} ${isSelected ? 'selected' : ''} ${blocked ? 'slot-full' : ''}"
              data-hand-uid="${c.uid}"
              onpointerdown="onHandCardPointerDown(${c.uid}, event)"
              oncontextmenu="event.preventDefault(); showCardPreview('hand', ${c.uid})"
@@ -1380,7 +1589,10 @@ function render() {
           <div>
             <div class="hand-card-top">
               <span class="type-icon" title="${meta.label}">${meta.icon}</span>
-              ${idx < 9 ? `<span class="hand-card-key">${idx + 1}</span>` : ''}
+              <span style="display:inline-flex;align-items:center;gap:3px;">
+                ${levyBadge}
+                ${idx < 9 ? `<span class="hand-card-key">${idx + 1}</span>` : ''}
+              </span>
             </div>
             <div class="hand-card-title">${escapeHtml(c.name)}</div>
             <div class="hand-card-tags">${meta.label} / ${escapeHtml((c.tags || []).join(' / '))}</div>
@@ -1388,7 +1600,7 @@ function render() {
           <div class="hand-card-desc">${escapeHtml(c.desc)}</div>
           ${isSelected ? `
             <div class="hand-card-actions">
-              <button class="hand-card-play" ${game.gameOver || slotFull ? 'disabled' : ''} onclick="onPlaySelectedCard(${c.uid}, event)">
+              <button class="hand-card-play" ${game.gameOver || blocked ? 'disabled' : ''} onclick="onPlaySelectedCard(${c.uid}, event)">
                 ${btnLabel}
               </button>
               <button class="secondary hand-card-detail" onclick="event.stopPropagation(); showCardPreview('hand', ${c.uid})">
@@ -1421,8 +1633,8 @@ function renderMarketCard(c, source, index) {
   const key = `${source}-${index}`;
 
   const refreshCost = getMarketRefreshCost();
-  const canRefresh = source === 'dynamic' && !game.gameOver && (refreshCost === 0 || game.gold >= refreshCost || game.food >= refreshCost);
-  const refreshLabel = refreshCost === 0 ? '免費換' : `換(${refreshCost})`;
+  const canRefresh = source === 'dynamic' && !game.gameOver && (refreshCost === 0 || game.gold >= refreshCost);
+  const refreshLabel = refreshCost === 0 ? '免費換' : `換(${refreshCost}金)`;
   const tagsHtml = (c.tags && c.tags.length)
     ? c.tags.map(t => `<span class="market-tag-pill">${escapeHtml(t)}</span>`).join('')
     : '';
@@ -1455,7 +1667,7 @@ function renderMarketCard(c, source, index) {
           <button ${canAfford ? '' : 'disabled'} onclick="onBuyMarketCard('${source}', ${index}, event)">
             ${canAfford ? '購買' : (shortage || '無法購買')}
           </button>
-          ${source === 'dynamic' ? `<button class="secondary btn-sm" ${canRefresh ? '' : 'disabled'} title="棄除並補上新卡（費用每回合遞增 1/2/3...，優先扣金幣）" onclick="onRefreshMarketCard(${index}, event)">🔄 ${refreshLabel}</button>` : ''}
+          ${source === 'dynamic' ? `<button class="secondary btn-sm" ${canRefresh ? '' : 'disabled'} title="棄除並補上新卡（費用每回合遞增 1/2/3... 金幣）" onclick="onRefreshMarketCard(${index}, event)">🔄 ${refreshLabel}</button>` : ''}
           <button class="secondary btn-sm" onclick="event.stopPropagation(); showCardPreview('${source}', ${index})">詳情</button>
         </div>
       ` : ''}
