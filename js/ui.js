@@ -1223,26 +1223,11 @@ function openTagStatsModal() {
   const actionsEl = document.getElementById('ui-modal-actions');
   actionsEl.dataset.dismissible = 'true';
   const { rows, totalCards } = computeOwnedTagStats();
-  const bodyRows = rows.map(r => `
-    <tr>
-      <td>${escapeHtml(r.tag)}</td>
-      <td class="tag-stats-count">${r.total}</td>
-    </tr>
-  `).join('');
-
-  const html = `
-    <div style="width:100%;overflow-x:auto;">
-      <table class="tag-stats-table">
-        <thead>
-          <tr>
-            <th>標籤</th>
-            <th>數量</th>
-          </tr>
-        </thead>
-        <tbody>${bodyRows || '<tr><td colspan="2" style="color:var(--muted);">目前無卡牌</td></tr>'}</tbody>
-      </table>
-    </div>
-  `;
+  const html = rows.length
+    ? `<div class="tag-stats-modal-list">${rows.map(r =>
+        `<span class="tag-stat-pill">${escapeHtml(r.tag)} <strong>${r.total}</strong></span>`
+      ).join('')}</div>`
+    : '<span style="color:var(--muted);font-size:0.88em;">目前無卡牌</span>';
 
   openModal(
     `牌組標籤統計（共 ${totalCards} 張）`,

@@ -499,34 +499,18 @@ button.end-turn {
   font-variant-numeric: tabular-nums;
 }
 
-.tag-stats-table {
+.tag-stats-modal-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
   width: 100%;
-  border-collapse: collapse;
-  font-size: 0.88em;
 }
 
-.tag-stats-table th,
-.tag-stats-table td {
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--border);
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.tag-stats-table th:first-child,
-.tag-stats-table td:first-child {
-  text-align: left;
-  font-weight: 700;
-}
-
-.tag-stats-table th {
-  color: var(--muted);
+.tag-stats-modal-list .tag-stat-pill {
   font-size: 0.85em;
-}
-
-.tag-stats-count {
-  font-weight: 800;
-  color: var(--pop);
+  padding: 3px 10px;
+  gap: 5px;
 }
 
 .version-stamp {
