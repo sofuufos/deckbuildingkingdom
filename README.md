@@ -26,3 +26,8 @@
 2. 到 GitHub repo 的 **Settings → Pages**。
 3. Source 選擇 **Deploy from a branch**，分支選 `main`、資料夾選 `/ (root)`，按 **Save**。
 4. 等待約 1 分鐘即可用產生的 HTTPS 網址在手機瀏覽器試玩。
+
+## 版本戳記與快取規範
+
+- **時區統一使用台灣時間（UTC+8）**：每次修改並推送前端檔案時，`index.html` 中的 `#ui-version`（格式：`v0.3 · YYYY-MM-DD HH:mm`）與靜態資源的 `?v=YYYYMMDDHHmm` 參數（`style.css`、`js/data.js`、`js/engine.js`、`js/ui.js`）皆須以台灣時間（UTC+8）壓上最新版本時間。
+- **Service Worker 快取**：同步遞增 `sw.js` 中的 `CACHE_NAME` 版本號，確保瀏覽器與 PWA 能即時載入最新內容。
