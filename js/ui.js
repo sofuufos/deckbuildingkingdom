@@ -1180,25 +1180,23 @@ function showResourceInfo(key) {
 
 function computeOwnedTagStats() {
   const zones = [
-    ['deck', game.deck || []],
-    ['hand', game.hand || []],
-    ['discard', game.discard || []],
-    ['buildings', game.buildings || []]
+    game.deck || [],
+    game.hand || [],
+    game.discard || [],
+    game.buildings || []
   ];
   const map = new Map();
   let totalCards = 0;
 
-  for (const [zoneKey, list] of zones) {
+  for (const list of zones) {
     totalCards += list.length;
     for (const c of list) {
       const tags = (c.tags && c.tags.length) ? c.tags : ['無標籤'];
       for (const tag of tags) {
         if (!map.has(tag)) {
-          map.set(tag, { tag, total: 0, deck: 0, hand: 0, discard: 0, buildings: 0 });
+          map.set(tag, { tag, total: 0 });
         }
-        const row = map.get(tag);
-        row.total += 1;
-        row[zoneKey] += 1;
+        map.get(tag).total += 1;
       }
     }
   }
@@ -1215,7 +1213,8 @@ function renderDeckTagStats() {
     listEl.innerHTML = '<span style="color:var(--muted);font-size:0.72em;">目前無卡牌</span>';
     return;
   }
-  listEl.innerHTML = rows.map(r =>
+  const top3 = rows.slice(0, 3);
+  listEl.innerHTML = top3.map(r =>
     `<span class="tag-stat-pill">${escapeHtml(r.tag)} <strong>${r.total}</strong></span>`
   ).join('');
 }
@@ -1227,11 +1226,7 @@ function openTagStatsModal() {
   const bodyRows = rows.map(r => `
     <tr>
       <td>${escapeHtml(r.tag)}</td>
-      <td style="font-weight:800;color:var(--pop);">${r.total}</td>
-      <td>${r.deck}</td>
-      <td>${r.hand}</td>
-      <td>${r.discard}</td>
-      <td>${r.buildings}</td>
+      <td class="tag-stats-count">${r.total}</td>
     </tr>
   `).join('');
 
@@ -1241,21 +1236,17 @@ function openTagStatsModal() {
         <thead>
           <tr>
             <th>標籤</th>
-            <th>合計</th>
-            <th>牌庫</th>
-            <th>手牌</th>
-            <th>棄牌</th>
-            <th>建築</th>
+            <th>數量</th>
           </tr>
         </thead>
-        <tbody>${bodyRows || '<tr><td colspan="6" style="color:var(--muted);">目前無卡牌</td></tr>'}</tbody>
+        <tbody>${bodyRows || '<tr><td colspan="2" style="color:var(--muted);">目前無卡牌</td></tr>'}</tbody>
       </table>
     </div>
   `;
 
   openModal(
     `牌組標籤統計（共 ${totalCards} 張）`,
-    '涵蓋牌庫、手牌、棄牌堆與建築區所有持有卡牌（不含已摧毀）。',
+    '涵蓋牌庫、手牌、棄牌堆與建築區所有持有卡牌（不含已摧毀），依數量由高至低排序。',
     html,
     `<button class="secondary" onclick="closeModal()">關閉</button>`
   );

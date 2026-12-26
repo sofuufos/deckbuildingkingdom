@@ -474,10 +474,10 @@ button.end-turn {
 
 .deck-tags-list {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  align-items: center;
   gap: 4px;
-  max-height: 58px;
-  overflow-y: auto;
+  overflow: hidden;
 }
 
 .tag-stat-pill {
@@ -491,6 +491,7 @@ button.end-turn {
   border: 1px solid rgba(255, 255, 255, 0.12);
   color: var(--text);
   white-space: nowrap;
+  flex: 0 0 auto;
 }
 
 .tag-stat-pill strong {
@@ -508,7 +509,7 @@ button.end-turn {
 .tag-stats-table td {
   padding: 6px 8px;
   border-bottom: 1px solid var(--border);
-  text-align: center;
+  text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
@@ -521,6 +522,11 @@ button.end-turn {
 .tag-stats-table th {
   color: var(--muted);
   font-size: 0.85em;
+}
+
+.tag-stats-count {
+  font-weight: 800;
+  color: var(--pop);
 }
 
 .version-stamp {
