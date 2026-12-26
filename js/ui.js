@@ -1006,6 +1006,51 @@ function cancelTargetMode() {
   render();
 }
 
+function showEnemyTraitInfo(kw, enemyIdx) {
+  const e = game.enemies[enemyIdx];
+  if (!kw) {
+    if (e) showCardPreview('enemy', enemyIdx);
+    return;
+  }
+  const kwDesc = KEYWORD_DEFS[kw];
+  if (!kwDesc) {
+    if (e) showCardPreview('enemy', enemyIdx);
+    return;
+  }
+  const previewCard = document.getElementById('ui-preview-card');
+  const overlay = document.getElementById('ui-preview-overlay');
+  if (!previewCard || !overlay) return;
+
+  previewCard.className = 'preview-card type-enemy';
+  previewCard.innerHTML = `
+    <div class="preview-head">
+      <h3 class="preview-title">⚠️ ${escapeHtml(kw)}</h3>
+      <span class="preview-type-badge">${e ? (e.isDragon ? '🐉 ' : '👹 ') + escapeHtml(e.name) : '敵人特性'}</span>
+    </div>
+    <div class="preview-desc" style="margin-top:6px;">${escapeHtml(kwDesc)}</div>
+    ${e ? `
+      <div class="preview-stats" style="margin-top:8px;">
+        <span class="cost-pill" style="color:#ff9aa2;">HP ${e.hp}/${e.maxHp}</span>
+        <span class="cost-pill" style="color:#f7b774;">攻擊 ${Math.max(0, e.atk - (e.tempAtkDebuff || 0))}</span>
+        ${e.stageLabel ? `<span class="cost-pill">${escapeHtml(e.stageLabel)}</span>` : ''}
+      </div>
+      <div class="preview-keywords" style="margin-top:8px;"><div><strong>${escapeHtml(e.name)}：</strong>${escapeHtml(e.desc)}</div></div>
+    ` : ''}
+    <div class="preview-hint">點擊任意處關閉</div>
+  `;
+  overlay.classList.add('open');
+}
+
+function onEnemyTraitClick(kw, enemyIdx, event) {
+  if (uiState.targetMode) {
+    onEnemyCardClick(enemyIdx, null);
+    return;
+  }
+  if (event) event.stopPropagation();
+  hideCardPreview();
+  showEnemyTraitInfo(kw, enemyIdx);
+}
+
 function onEnemyCardClick(enemyIdx, event) {
   if (uiState.longPressFired) {
     uiState.longPressFired = false;
@@ -1525,11 +1570,18 @@ function render() {
       const highAtk = effAtk >= 4;
       const targetable = Boolean(uiState.targetMode);
       const traits = [];
-      if (e.targetPref === 'building') traits.push('拆建築');
-      if (e.popDamageOnCastle) traits.push('蝕人口');
-      if (e.armor) traits.push(e.armorLeft > 0 ? `虛體(${e.armorLeft})` : '虛體(破)');
-      if (e.isDragon) traits.push('龍壓');
+      if (e.targetPref === 'building') traits.push({ key: '拆建築', label: '拆建築' });
+      if (e.popDamageOnCastle) traits.push({ key: '蝕人口', label: '蝕人口' });
+      if (e.armor) traits.push({ key: '虛體', label: e.armorLeft > 0 ? `虛體(${e.armorLeft})` : '虛體(破)' });
+      if (e.isDragon) traits.push({ key: '龍壓', label: '龍壓' });
       const killCost = e.hp + (e.armorLeft || 0);
+      const traitsHtml = traits.length
+        ? `<div class="enemy-traits">${traits.map(t =>
+            `<button type="button" class="enemy-stage enemy-trait-btn" onclick="onEnemyTraitClick('${t.key}', ${i}, event)" title="點擊查看【${t.key}】詳細說明">${escapeHtml(t.label)}</button>`
+          ).join('')}</div>`
+        : (e.stageLabel
+          ? `<button type="button" class="enemy-stage enemy-trait-btn" onclick="onEnemyTraitClick('', ${i}, event)" title="點擊查看敵人詳細資訊">${escapeHtml(e.stageLabel)}</button>`
+          : '');
       return `
         <div class="enemy-card ${highAtk ? 'high-atk' : ''} ${targetable ? 'targetable' : ''}"
              data-enemy-uid="${e.uid}"
@@ -1540,7 +1592,7 @@ function render() {
              onclick="onEnemyCardClick(${i}, event)">
           <div class="enemy-head">
             <div class="enemy-title">${e.isDragon ? '🐉' : '👹'} ${escapeHtml(e.name)}</div>
-            ${traits.length ? `<span class="enemy-stage">${escapeHtml(traits.join('·'))}</span>` : (e.stageLabel ? `<span class="enemy-stage">${escapeHtml(e.stageLabel)}</span>` : '')}
+            ${traitsHtml}
           </div>
           <div class="enemy-stats-big">
             <div class="enemy-stat-box">

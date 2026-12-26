@@ -635,6 +635,26 @@ button.end-turn {
   white-space: nowrap;
 }
 
+.enemy-traits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  justify-content: flex-end;
+}
+
+.enemy-trait-btn {
+  font-family: inherit;
+  font-weight: 700;
+  border: 1px solid rgba(232, 159, 101, 0.45);
+  cursor: pointer;
+  line-height: 1.25;
+}
+
+.enemy-trait-btn:hover {
+  background: rgba(232, 159, 101, 0.28);
+  border-color: rgba(232, 159, 101, 0.85);
+}
+
 .enemy-stats-big {
   display: flex;
   align-items: center;
